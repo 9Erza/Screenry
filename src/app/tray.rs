@@ -10,6 +10,7 @@
 //! session is borrowed only for one step at a time.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use windows::Win32::Foundation::{
@@ -45,11 +46,11 @@ use super::cli::VERSION;
 use super::i18n::I18n;
 use super::keep_layout;
 use super::session::Session;
-use crate::core::profile::{Entry, MAX_NAME};
+use crate::core::profile::{Entry, MAX_NAME, file_stem};
 use crate::core::switch::Step;
 use crate::ui::dialog::{self, Spec, Tone};
 use crate::ui::draw::Icon;
-use crate::ui::{ICON_RESOURCE, dispatch, mark, menu, theme, wide};
+use crate::ui::{ICON_RESOURCE, dispatch, files, mark, menu, theme, wide};
 
 const MUTEX_NAME: PCWSTR = w!("Local\\9Erza.Screenry");
 const CLASS_NAME: PCWSTR = w!("9Erza.Screenry.Tray");
@@ -76,10 +77,14 @@ const ABOUT: u16 = 6;
 const QUIT: u16 = 7;
 /// Never enabled.
 const NOTHING: u16 = 8;
+const AUTOSTART: u16 = 9;
+const EXPORT: u16 = 10;
+const IMPORT: u16 = 11;
 /// Position in `Tray::shown_list` added.
 const SWITCH_TO: u16 = 1000;
 const UPDATE_THIS: u16 = 2000;
 const DELETE_THIS: u16 = 3000;
+const EXPORT_THIS: u16 = 4000;
 /// More profiles than this do not fit into the ID ranges, or on any screen.
 const MOST: usize = 999;
 
@@ -450,6 +455,8 @@ impl Tray {
         items.push(save);
         items.push(self.item(UPDATE, "tray.update", Some(Icon::Sliders), some));
         items.push(self.item(DELETE, "tray.delete", Some(Icon::Trash), some));
+        items.push(self.item(EXPORT, "tray.export", None, some));
+        items.push(self.item(IMPORT, "tray.import", None, free));
         let undo = !waiting && can_undo;
         let mut undo = self.item(UNDO, "tray.undo", Some(Icon::Restore), undo);
         undo.separated = true;
@@ -460,14 +467,22 @@ impl Tray {
             all_on.spoken = format!("{} {}", all_on.text, all_on.hint);
         }
         items.push(all_on);
-        let mut about = self.item(ABOUT, "tray.about", Some(Icon::Info), free);
-        about.separated = true;
+        let on = crate::platform::autostart();
+        let tick = on.then_some(Icon::Check);
+        let mut autostart = self.item(AUTOSTART, "tray.autostart", tick, true);
+        autostart.separated = true;
+        if on {
+            let name = [("name", autostart.text.as_str())];
+            autostart.spoken = self.i18n.t_args("profile.active", &name);
+        }
+        items.push(autostart);
+        let about = self.item(ABOUT, "tray.about", Some(Icon::Info), free);
         items.push(about);
         items.push(self.item(QUIT, "tray.quit", Some(Icon::Power), true));
         self.open_menu(profiles, items);
     }
 
-    /// The list for "Update profile" and "Delete profile".
+    /// The list for "Update", "Delete" and "Export profile".
     fn pick(&self, first: u16) {
         let (profiles, active) = self.refresh();
         let mut items = self.profile_items(&profiles, first, active, true);
@@ -551,8 +566,11 @@ impl Tray {
             SAVE => self.save(),
             UPDATE => self.pick(UPDATE_THIS),
             DELETE => self.pick(DELETE_THIS),
+            EXPORT => self.pick(EXPORT_THIS),
+            IMPORT => self.import(),
             UNDO => self.act(Session::undo),
             ALL_ON => self.all_on(),
+            AUTOSTART => self.toggle_autostart(),
             ABOUT => {
                 self.ask(about(&self.i18n), |_| Ok(()));
             }
@@ -560,6 +578,7 @@ impl Tray {
                 // SAFETY: our own window.
                 let _ = unsafe { DestroyWindow(self.window) };
             }
+            EXPORT_THIS.. => self.export(entry(EXPORT_THIS)),
             DELETE_THIS.. => self.delete(entry(DELETE_THIS)),
             UPDATE_THIS.. => self.update(entry(UPDATE_THIS)),
             SWITCH_TO.. => {
@@ -603,6 +622,52 @@ impl Tray {
             self.notify(&problem);
         }
         self.refresh();
+    }
+
+    /// A file window, under the same rule as a question.
+    fn file(&self, save: bool, kinds: &[&str], name: &str) -> Option<(PathBuf, usize)> {
+        if self.asking.get() || self.session.borrow().is_waiting() {
+            return None;
+        }
+        self.asking.set(true);
+        let chosen = files::choose(self.window, save, kinds, name);
+        self.asking.set(false);
+        chosen
+    }
+
+    fn export(&self, entry: Option<Entry>) {
+        let Some(entry) = entry else { return };
+        // The serial numbers stay here unless the second kind is chosen.
+        let kinds = [self.text("export.without"), self.text("export.with")];
+        let kinds = kinds.each_ref().map(String::as_str);
+        let name = format!("{}.toml", file_stem(&entry.profile.name));
+        if let Some((file, kind)) = self.file(true, &kinds, &name) {
+            let result = self.session.borrow_mut().export(&entry, &file, kind == 1);
+            self.notify(&result.unwrap_or_else(|problem| problem));
+        }
+    }
+
+    fn import(&self) {
+        let kind = self.text("import.kind");
+        if let Some((file, _)) = self.file(false, &[&kind], "") {
+            let result = self.session.borrow_mut().import(&file);
+            self.notify(&result.unwrap_or_else(|problem| problem));
+            self.refresh();
+        }
+    }
+
+    fn toggle_autostart(&self) {
+        if let Err(code) = crate::platform::set_autostart(!crate::platform::autostart()) {
+            let code = code.to_string();
+            self.session
+                .borrow()
+                .log(&format!("autostart: Windows error {code}"));
+            self.notify(
+                &self
+                    .i18n
+                    .t_args("tray.autostart_failed", &[("code", &code)]),
+            );
+        }
     }
 
     /// Shows a window with a question, one at a time and never on top of a

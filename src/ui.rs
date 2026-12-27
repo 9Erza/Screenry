@@ -4,6 +4,7 @@
 
 pub mod dialog;
 pub mod draw;
+pub mod files;
 mod flyout;
 mod look;
 pub mod mark;

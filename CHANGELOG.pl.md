@@ -20,3 +20,6 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 - Skróty: Ctrl+Alt+1 do Ctrl+Alt+9 przełączają na profile w kolejności z menu, Ctrl+Alt+0 włącza wszystkie podłączone
   ekrany.
 - „Cofnij ostatnie przełączenie” w menu przywraca układ sprzed przełączenia.
+- „Uruchamiaj razem z Windows” w menu w zasobniku.
+- „Eksportuj profil...” i „Importuj profil...” w menu w zasobniku. Eksport pomija numery seryjne monitorów, chyba że
+  wybierzesz ich zachowanie.

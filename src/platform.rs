@@ -2,6 +2,7 @@
 //! Windows: reads and changes the displays through the documented API
 //! (docs/PLAN.md, section 5). When to change them is up to `core::switch`.
 
+use std::os::windows::ffi::OsStrExt as _;
 use std::time::Duration;
 
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
@@ -21,15 +22,17 @@ use windows::Win32::Devices::Display::{
     SET_DISPLAY_CONFIG_FLAGS, SetDisplayConfig,
 };
 use windows::Win32::Foundation::{
-    ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DATA, ERROR_SUCCESS, LUID, POINTL, WIN32_ERROR,
+    ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DATA, ERROR_SUCCESS, LUID,
+    POINTL, WIN32_ERROR,
 };
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Graphics::Gdi::{
     DISPLAYCONFIG_PATH_ACTIVE, DISPLAYCONFIG_PATH_MODE_IDX_INVALID,
 };
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RegCloseKey,
-    RegGetValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RRF_RT_REG_BINARY,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegDeleteKeyValueW, RegGetValueW,
+    RegSetKeyValueW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -91,6 +94,76 @@ impl Platform for Windows {
 
     fn pause(&mut self) {
         std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+const RUN_NAME: PCWSTR = w!("Screenry");
+
+/// The value Windows runs at sign-in: this `.exe`, quoted.
+fn run_value() -> std::io::Result<Vec<u16>> {
+    let exe = std::env::current_exe()?;
+    let quote = u16::from(b'"');
+    Ok([quote]
+        .into_iter()
+        .chain(exe.as_os_str().encode_wide())
+        .chain([quote, 0])
+        .collect())
+}
+
+/// "Start with Windows" is on for this `.exe`.
+// shortcut: switching it off in Task Manager is not seen here (that list has no
+// documented API); add it if a user is confused by it.
+pub fn autostart() -> bool {
+    let Ok(wanted) = run_value() else {
+        return false;
+    };
+    let mut buffer = [0u16; 1024];
+    let mut bytes = size_of_val(&buffer) as u32;
+    // SAFETY: `bytes` is the size of `buffer`; only a string is accepted.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            RUN_KEY,
+            RUN_NAME,
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    let lower = |text: &[u16]| {
+        let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+        String::from_utf16_lossy(&text[..end]).to_lowercase()
+    };
+    read == ERROR_SUCCESS && lower(&buffer) == lower(&wanted)
+}
+
+/// Writes or removes the value for the current user. Err: the Windows code.
+pub fn set_autostart(on: bool) -> Result<(), u32> {
+    let done = if on {
+        let value = run_value().map_err(|e| e.raw_os_error().unwrap_or(0) as u32)?;
+        // SAFETY: the size is that of the NUL-terminated value.
+        unsafe {
+            RegSetKeyValueW(
+                HKEY_CURRENT_USER,
+                RUN_KEY,
+                RUN_NAME,
+                REG_SZ.0,
+                Some(value.as_ptr().cast()),
+                (value.len() * 2) as u32,
+            )
+        }
+    } else {
+        // SAFETY: constant strings.
+        match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME) } {
+            ERROR_FILE_NOT_FOUND => ERROR_SUCCESS,
+            other => other,
+        }
+    };
+    match done {
+        ERROR_SUCCESS => Ok(()),
+        error => Err(error.0),
     }
 }
 
@@ -564,6 +637,19 @@ pub fn ui_language() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes to the registry of the current user and removes it again.
+    #[test]
+    #[ignore = "changes the registry: run it by hand"]
+    fn autostart_goes_on_and_off() {
+        let before = autostart();
+        set_autostart(true).unwrap();
+        assert!(autostart());
+        set_autostart(false).unwrap();
+        set_autostart(false).unwrap();
+        assert!(!autostart());
+        set_autostart(before).unwrap();
+    }
 
     /// Asks Windows about layouts for the monitors of this computer. Changes
     /// nothing: `SDC_VALIDATE` only. Run it by hand: CI has no real monitors.

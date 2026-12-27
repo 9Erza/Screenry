@@ -2,13 +2,13 @@
 //! The engine with the real monitors, and its answers as text for the user.
 //! The command line and the tray share it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::i18n::I18n;
 use super::log::Log;
 use crate::core::display::{Monitor, layout, same_layout};
 use crate::core::matching::{self, Uncertain};
-use crate::core::profile::{self, Entry, List, Problem, Profile, Store};
+use crate::core::profile::{self, Entry, ImportError, List, Problem, Profile, Store};
 use crate::core::switch::{Error, Platform, PlatformError, Step, Switcher};
 use crate::platform::{Windows, local_time};
 
@@ -120,6 +120,27 @@ impl Session {
     pub fn delete(&mut self, entry: &Entry) -> Result<(), String> {
         let deleted = self.switcher.store().delete(entry);
         deleted.map_err(|e| self.message(&Error::File(e)))
+    }
+
+    pub fn export(&mut self, entry: &Entry, file: &Path, serials: bool) -> Result<String, String> {
+        let written = self.switcher.store().export(entry, file, serials);
+        written.map_err(|e| self.message(&Error::File(e)))?;
+        let name = entry.profile.name.as_str();
+        Ok(self.i18n.t_args("profile.exported", &[("name", name)]))
+    }
+
+    pub fn import(&mut self, file: &Path) -> Result<String, String> {
+        match self.switcher.store().import(file) {
+            Ok(name) => Ok(self.i18n.t_args("profile.imported", &[("name", &name)])),
+            Err(problem) => {
+                self.log(&format!("not imported: {problem:?}"));
+                let key = match problem {
+                    ImportError::Unusable(Problem::Newer) => "error.import_newer",
+                    _ => "error.import",
+                };
+                Err(self.i18n.t(key).to_owned())
+            }
+        }
     }
 
     pub fn switch(&mut self, entry: &Entry) -> Result<Step, String> {

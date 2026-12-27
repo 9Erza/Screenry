@@ -40,6 +40,8 @@ It is a small native program that sits in the tray, works offline and is built n
   stopped in the middle, the next start brings the previous layout back.
 - **Reliable monitor matching:** a profile describes a specific monitor, not "display 2". If Screenry cannot tell two
   screens apart, it changes nothing and says why.
+- **Start with Windows**, switched on in the tray menu.
+- **Export and import** of profiles, for a backup or another computer.
 - **Tray menu and global shortcuts**, "Undo last switch" and an emergency shortcut that turns every screen on.
 - **Commands** for scripts and a Stream Deck.
 - **English and Polish**, light and dark theme.
@@ -78,7 +80,9 @@ screens up in Windows, choose "Save current layout..." and type a name. Repeat f
 | `screenry --displays` | list the connected monitors, changes nothing |
 
 Profiles are text files in `%APPDATA%\Screenry\profiles`. They contain the serial numbers of your monitors, so think
-before you share them. The log is in `%LOCALAPPDATA%\Screenry` and has no serial numbers.
+before you share them. "Export profile..." leaves them out unless you choose the other file type. A profile imported
+without them asks for confirmation at every switch, and two monitors of the same model cannot be told apart.
+"Start with Windows" runs `screenry.exe` from where it is now, so put it in a permanent folder first. The log is in `%LOCALAPPDATA%\Screenry` and has no serial numbers.
 
 ## Known limits
 
@@ -86,12 +90,11 @@ before you share them. The log is in `%LOCALAPPDATA%\Screenry` and has no serial
 - HDR, sound devices and the text size (DPI) are not part of a profile.
 - Every monitor of a profile has to be connected, also the ones it turns off.
 - Two monitors of the same model without serial numbers have to stay on the same ports.
-- Screenry does not start with Windows by itself yet.
 - In a Remote Desktop session it changes nothing.
 
 ## Planned features
 
-- **Start with Windows**, a settings window, import and export of profiles.
+- **A settings window.**
 - **Rules:** a profile for a game, a dock or a connected monitor, and back again afterwards.
 
 Windows 11 comes first. macOS and Linux are planned after version 1.0, with the features those systems allow.

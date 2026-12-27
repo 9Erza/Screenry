@@ -41,6 +41,8 @@ z czarnym ekranem.
   zostanie przerwany w połowie, przy następnym uruchomieniu przywróci poprzedni układ.
 - **Pewne rozpoznawanie monitorów:** profil opisuje konkretny monitor, a nie „ekran 2”. Gdy Screenry nie umie
   odróżnić dwóch ekranów, niczego nie zmienia i mówi dlaczego.
+- **Start razem z Windows**, włączany w menu w zasobniku.
+- **Eksport i import** profili, jako kopia zapasowa albo na inny komputer.
 - **Menu w zasobniku i skróty globalne**, „Cofnij ostatnie przełączenie” i skrót awaryjny, który włącza wszystkie ekrany.
 - **Polecenia** dla skryptów i Stream Decka.
 - **Polski i angielski**, jasny i ciemny motyw.
@@ -79,7 +81,10 @@ w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla
 | `screenry --displays` | pokazuje podłączone monitory, niczego nie zmienia |
 
 Profile to pliki tekstowe w `%APPDATA%\Screenry\profiles`. Zawierają numery seryjne Twoich monitorów, więc zastanów się,
-zanim je komuś wyślesz. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numerów seryjnych.
+zanim je komuś wyślesz. „Eksportuj profil...” pomija je, chyba że wybierzesz drugi typ pliku. Profil zaimportowany
+bez nich prosi o potwierdzenie przy każdym przełączeniu, a dwóch monitorów tego samego modelu nie da się odróżnić.
+„Uruchamiaj razem z Windows” uruchamia `screenry.exe` z miejsca, w którym teraz leży, więc najpierw przenieś go do
+stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numerów seryjnych.
 
 ## Znane ograniczenia
 
@@ -87,12 +92,11 @@ zanim je komuś wyślesz. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawier
 - Profil nie obejmuje HDR, urządzeń dźwiękowych ani rozmiaru tekstu (DPI).
 - Każdy monitor z profilu musi być podłączony, także ten, który profil wyłącza.
 - Dwa monitory tego samego modelu bez numerów seryjnych muszą zostać w tych samych gniazdach.
-- Screenry nie uruchamia się jeszcze sam razem z Windows.
 - W sesji pulpitu zdalnego niczego nie zmienia.
 
 ## Planowane funkcje
 
-- **Start razem z Windows**, okno ustawień, import i eksport profili.
+- **Okno ustawień.**
 - **Reguły:** profil dla gry, stacji dokującej lub podłączonego monitora i powrót po wszystkim.
 
 Najpierw powstaje wersja na Windows 11. macOS i Linux są planowane po wersji 1.0, z funkcjami, na które pozwalają

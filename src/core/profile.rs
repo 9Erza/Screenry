@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use super::display::{Connector, Mode, Model, Monitor, Serial, SerialNumber};
 
 const VERSION: u32 = 1;
+/// A profile file is a few kilobytes; more is not one.
+const MAX_IMPORT: u64 = 64 * 1024;
 /// Characters in a profile name.
 pub const MAX_NAME: usize = 40;
 
@@ -103,6 +105,15 @@ impl Profile {
     }
 }
 
+/// Why a file cannot be imported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportError {
+    /// Reading or writing failed, or it is not a profile file. English, for
+    /// the log; never quotes the contents.
+    File(String),
+    Unusable(Problem),
+}
+
 /// The name as it will be stored; `None` when it cannot be a name.
 pub fn clean_name(name: &str) -> Option<String> {
     let name = name.trim();
@@ -111,8 +122,19 @@ pub fn clean_name(name: &str) -> Option<String> {
     sound.then(|| name.to_owned())
 }
 
+/// "Name", "Name (2)", ... never longer than a name may be.
+fn numbered(name: &str, n: usize) -> String {
+    if n == 1 {
+        return name.to_owned();
+    }
+    let number = format!(" ({n})");
+    let room = MAX_NAME - number.len();
+    let start: String = name.chars().take(room).collect();
+    format!("{}{number}", start.trim_end())
+}
+
 /// A file name for a profile, safe on every system. Not unique.
-fn file_stem(name: &str) -> String {
+pub fn file_stem(name: &str) -> String {
     let safe: String = name
         .chars()
         .map(|c| {
@@ -233,6 +255,40 @@ impl Store {
 
     pub fn replace(&self, file: &Path, profile: &Profile) -> io::Result<()> {
         write(file, profile)
+    }
+
+    /// A copy of a profile for another place. Serial numbers stay here unless
+    /// the user asks (SECURITY.md, section 3). A confirmation does not travel.
+    pub fn export(&self, entry: &Entry, file: &Path, serials: bool) -> io::Result<()> {
+        let mut profile = entry.profile.clone();
+        profile.confirmed = false;
+        if !serials {
+            profile.monitors.iter_mut().for_each(|m| m.serial = None);
+        }
+        let text = toml::to_string(&profile).map_err(io::Error::other)?;
+        fs::write(file, text)
+    }
+
+    /// Adds the profile of a file from outside, under a free name, which is
+    /// returned. It has to be confirmed at its first switch.
+    pub fn import(&self, file: &Path) -> Result<String, ImportError> {
+        let failed = |e: io::Error| ImportError::File(e.kind().to_string());
+        if fs::metadata(file).map_err(failed)?.len() > MAX_IMPORT {
+            return Err(ImportError::File("too big".into()));
+        }
+        let mut profile = read(file).map_err(ImportError::File)?;
+        if let Some(problem) = profile.problem() {
+            return Err(ImportError::Unusable(problem));
+        }
+        let name = clean_name(&profile.name).ok_or(ImportError::Unusable(Problem::Value))?;
+        let list = self.list();
+        profile.name = (1..)
+            .map(|n| numbered(&name, n))
+            .find(|name| list.find(name).is_none())
+            .unwrap_or(name);
+        profile.confirmed = false;
+        self.add(&profile).map_err(failed)?;
+        Ok(profile.name)
     }
 
     /// Marks the profile as seen working, unless its file has another layout
@@ -434,6 +490,47 @@ pub mod tests {
         let mut zero = at(&[Some((0, 0))]);
         zero.monitors[0].mode.as_mut().unwrap().width = 0;
         assert_eq!(zero.problem(), Some(Problem::Value));
+    }
+
+    #[test]
+    fn an_exported_profile_comes_back_without_serials_and_unconfirmed() {
+        let from = store("export");
+        let mut profile = sample("Dom");
+        profile.confirmed = true;
+        from.add(&profile).unwrap();
+        let entry = from.list().profiles[0].clone();
+        let file = from.root.join("out.toml");
+
+        from.export(&entry, &file, false).unwrap();
+        assert!(!fs::read_to_string(&file).unwrap().contains("S2"));
+        from.export(&entry, &file, true).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("S2"));
+
+        // The name is taken: the imported one gets a number.
+        assert_eq!(from.import(&file), Ok("Dom (2)".to_owned()));
+        let added = from.list().find("dom (2)").unwrap().profile.clone();
+        assert!(!added.confirmed);
+        assert_eq!(added.monitors, profile.monitors);
+    }
+
+    #[test]
+    fn a_wrong_file_is_not_imported() {
+        let store = store("import");
+        fs::create_dir_all(&store.root).unwrap();
+        let file = store.root.join("in.toml");
+        let put = |text: &str| fs::write(&file, text).unwrap();
+        put("serial = SECRET");
+        let refused = store.import(&file).unwrap_err();
+        assert!(matches!(&refused, ImportError::File(why) if !why.contains("SECRET")));
+        put(&"#".repeat(MAX_IMPORT as usize + 1));
+        assert!(matches!(store.import(&file), Err(ImportError::File(_))));
+        put("version = 1\nname = \"x\"");
+        assert_eq!(
+            store.import(&file),
+            Err(ImportError::Unusable(Problem::NoScreen))
+        );
+        assert!(store.list().profiles.is_empty());
+        assert_eq!(numbered(&"x".repeat(MAX_NAME), 2).chars().count(), MAX_NAME);
     }
 
     #[test]
