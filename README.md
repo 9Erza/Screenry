@@ -45,7 +45,7 @@ It is a small native program that sits in the tray, works offline and is built n
 - **Export and import** of profiles, for a backup or another computer.
 - **Tray menu and global shortcuts**, "Undo last switch" and an emergency shortcut that turns every screen on.
 - **Commands** for scripts and a Stream Deck.
-- **English and Polish**, light and dark theme.
+- **English and Polish**, one soft light theme (high contrast follows Windows).
 - **Private:** no account, no telemetry, no network.
 
 ## How to use it

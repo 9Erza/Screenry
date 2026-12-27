@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Colours of the menu and the windows: light, dark, or the system colours in high
-//! contrast. Only documented calls; nothing from uxtheme.
+//! Colours of the menu and the windows: one soft light theme, or the system
+//! colours in high contrast. Only documented calls; nothing from uxtheme.
 
 use windows::Win32::Foundation::{COLORREF, HWND};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DwmSetWindowAttribute,
+    DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DWMWA_TEXT_COLOR, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     COLOR_3DFACE, COLOR_BTNTEXT, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
@@ -16,11 +15,10 @@ use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
-use windows::core::{BOOL, PCWSTR, w};
+use windows::core::w;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Palette {
-    pub dark: bool,
     /// High contrast: system colours, every box outlined.
     pub contrast: bool,
     pub bg: COLORREF,
@@ -49,40 +47,22 @@ const fn rgb(hex: u32) -> COLORREF {
     COLORREF(((hex & 0xFF) << 16) | (hex & 0xFF00) | (hex >> 16))
 }
 
-const LIGHT: Palette = Palette {
-    dark: false,
+/// Soft and warm: no pure white, no pure black.
+const SOFT: Palette = Palette {
     contrast: false,
-    bg: rgb(0xFBF9F6),
-    side: rgb(0xF1ECE5),
-    surface: rgb(0xFFFFFF),
-    raised: rgb(0xEFE9E1),
-    line: rgb(0xE5DED3),
-    strong: rgb(0xB5A999),
-    text: rgb(0x1F1A15),
-    dim: rgb(0x5C5348),
-    faint: rgb(0x71675B),
-    accent: rgb(0x0B6B75),
-    accent_hover: rgb(0x08545C),
+    bg: rgb(0xF3F1ED),
+    side: rgb(0xEAE7E1),
+    surface: rgb(0xFBFAF8),
+    raised: rgb(0xE8E4DD),
+    line: rgb(0xDDD8CF),
+    strong: rgb(0xB4ACA0),
+    text: rgb(0x2B2723),
+    dim: rgb(0x58524B),
+    faint: rgb(0x726B62),
+    accent: rgb(0x2E6C74),
+    accent_hover: rgb(0x245960),
     on_accent: rgb(0xFFFFFF),
-    danger: rgb(0xB3261E),
-};
-
-const DARK: Palette = Palette {
-    dark: true,
-    contrast: false,
-    bg: rgb(0x171412),
-    side: rgb(0x110F0D),
-    surface: rgb(0x201C19),
-    raised: rgb(0x2C2722),
-    line: rgb(0x332E29),
-    strong: rgb(0x5E554B),
-    text: rgb(0xF5F0E7),
-    dim: rgb(0xBCB2A4),
-    faint: rgb(0x8E8477),
-    accent: rgb(0x74CBD4),
-    accent_hover: rgb(0x9ADCE3),
-    on_accent: rgb(0x06211F),
-    danger: rgb(0xF4948B),
+    danger: rgb(0xA63A34),
 };
 
 fn high_contrast() -> Option<Palette> {
@@ -109,7 +89,6 @@ fn high_contrast() -> Option<Palette> {
     let (selected, on_selected) = (sys(COLOR_HIGHLIGHT), sys(COLOR_HIGHLIGHTTEXT));
     let outline = sys(COLOR_BTNTEXT);
     Some(Palette {
-        dark: false,
         contrast: true,
         bg: window,
         side: window,
@@ -128,8 +107,17 @@ fn high_contrast() -> Option<Palette> {
     })
 }
 
-/// A light/dark switch of Windows Settings; light when it cannot be read.
-fn windows_light(name: PCWSTR) -> bool {
+/// Whether the taskbar is light: it has its own switch.
+pub fn taskbar_light() -> bool {
+    match high_contrast() {
+        // COLORREF is 0x00BBGGRR; the green channel stands for brightness.
+        Some(palette) => (palette.bg.0 >> 8) & 0xFF > 0x7F,
+        None => taskbar_switch_light(),
+    }
+}
+
+/// The taskbar switch of Windows Settings; light when it cannot be read.
+fn taskbar_switch_light() -> bool {
     let mut value = 1u32;
     let mut size = size_of::<u32>() as u32;
     // SAFETY: `value` is writable and `size` is its byte length.
@@ -137,7 +125,7 @@ fn windows_light(name: PCWSTR) -> bool {
         RegGetValueW(
             HKEY_CURRENT_USER,
             w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-            name,
+            w!("SystemUsesLightTheme"),
             RRF_RT_REG_DWORD,
             None,
             Some((&raw mut value).cast()),
@@ -147,39 +135,12 @@ fn windows_light(name: PCWSTR) -> bool {
     result.is_err() || value != 0
 }
 
-/// Whether the taskbar is light: it has its own switch.
-pub fn taskbar_light() -> bool {
-    match high_contrast() {
-        // COLORREF is 0x00BBGGRR; the green channel stands for brightness.
-        Some(palette) => (palette.bg.0 >> 8) & 0xFF > 0x7F,
-        None => windows_light(w!("SystemUsesLightTheme")),
-    }
-}
-
 pub fn palette() -> Palette {
-    if let Some(palette) = high_contrast() {
-        return palette;
-    }
-    if windows_light(w!("AppsUseLightTheme")) {
-        LIGHT
-    } else {
-        DARK
-    }
+    high_contrast().unwrap_or(SOFT)
 }
 
-/// Dark or light title bar; on Windows 11 in the colours of the window.
+/// On Windows 11 the title bar takes the colours of the window.
 pub fn title_bar(window: HWND, palette: &Palette) {
-    let value = BOOL::from(palette.dark);
-    // SAFETY: the attribute is a BOOL of the given size. Older Windows
-    // refuses it and keeps the light title bar.
-    let _ = unsafe {
-        DwmSetWindowAttribute(
-            window,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            (&raw const value).cast(),
-            size_of::<BOOL>() as u32,
-        )
-    };
     let default = COLORREF(DWMWA_COLOR_DEFAULT);
     let colors = if palette.contrast {
         [default, default]

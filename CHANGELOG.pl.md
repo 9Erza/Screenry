@@ -26,4 +26,5 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 - Okno ustawień („Ustawienia...” w menu w zasobniku) do przełączania, zmiany nazwy, aktualizacji, eksportu, importu i usuwania profili.
 - Raport diagnostyczny do zgłaszania błędów („Raport diagnostyczny...” w oknie ustawień albo `screenry --report`),
   bez numerów seryjnych monitorów.
+- Jeden delikatny, jasny wygląd okien i menu; przy wysokim kontraście kolory z Windows.
 - Przenośna paczka zip z programem, licencją i dokumentami. Nic nie trzeba instalować.

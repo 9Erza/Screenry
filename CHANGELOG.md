@@ -25,4 +25,5 @@ All notable changes to Screenry are documented here. The format follows
 - Settings window ("Settings..." in the tray menu) to switch, rename, update, export, import and delete profiles.
 - Diagnostic report for bug reports ("Diagnostic report..." in the settings window, or `screenry --report`), without
   monitor serial numbers.
+- One soft light look for the windows and the menu; in high contrast the colours of Windows.
 - Portable zip with the program, the license and the documents. Nothing to install.

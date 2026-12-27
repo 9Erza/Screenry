@@ -46,7 +46,7 @@ z czarnym ekranem.
 - **Eksport i import** profili, jako kopia zapasowa albo na inny komputer.
 - **Menu w zasobniku i skróty globalne**, „Cofnij ostatnie przełączenie” i skrót awaryjny, który włącza wszystkie ekrany.
 - **Polecenia** dla skryptów i Stream Decka.
-- **Polski i angielski**, jasny i ciemny motyw.
+- **Polski i angielski**, jeden delikatny jasny motyw (przy wysokim kontraście kolory z Windows).
 - **Prywatność:** bez konta, bez telemetrii, bez sieci.
 
 ## Jak używać
