@@ -14,34 +14,86 @@ Zapisz ustawienie swoich ekranów, a potem zmieniaj cały układ jednym kliknię
 [![Licencja](https://img.shields.io/badge/licencja-GPL--3.0-2EA44F?style=flat-square)](NOTICE.pl.md)
 ![Status](https://img.shields.io/badge/status-w%20budowie-EAB45D?style=flat-square)
 
-[Planowane funkcje](#planowane-funkcje) · [Plan (EN)](docs/PLAN.md) · [Bezpieczeństwo](SECURITY.pl.md) · [Wesprzyj projekt](https://buymeacoffee.com/9erza)
+[Jak używać](#jak-używać) · [Planowane funkcje](#planowane-funkcje) · [Plan (EN)](docs/PLAN.md) · [Bezpieczeństwo](SECURITY.pl.md) · [Wesprzyj projekt](https://buymeacoffee.com/9erza)
 
 </div>
 
 > [!NOTE]
-> **Screenry jest na początku budowy.** Nie ma jeszcze nic do pobrania.
+> **Screenry jest na wczesnym etapie i nie ma jeszcze żadnego wydania.** Możesz zbudować program samodzielnie albo pobrać
+> wersję testową z przebiegu CI (opis niżej). Do tej pory działał na jednym komputerze z trzema monitorami DisplayPort.
 
 ---
 
 ## Czym jest Screenry?
 
 Jeden układ do pracy, drugi do gier, trzeci do filmów na telewizorze. W Windowsie za każdym razem trzeba
-przeklikać ustawienia. Screenry ma zapisywać każdy układ jako profil z nazwą: które ekrany są włączone, ich
+przeklikać ustawienia. Screenry zapisuje każdy układ jako profil z nazwą: które ekrany są włączone, ich
 rozdzielczość, odświeżanie, obrót, położenie i to, który jest główny.
 
-Ma to być mały, natywny program w zasobniku, który działa offline i nigdy nie zostawia Cię z czarnym ekranem.
+To mały, natywny program w zasobniku systemowym. Działa offline i jest zbudowany tak, żeby nigdy nie zostawić Cię
+z czarnym ekranem.
+
+## Co już działa
+
+- **Profile:** zapisz obecny układ pod nazwą, przełącz się na niego, zaktualizuj go albo usuń.
+- **Bezpieczne przełączanie:** Windows sprawdza układ przed zmianą, a Screenry odczytuje wynik po niej. Nowy lub zmieniony
+  profil pokazuje na każdym ekranie 15-sekundowe odliczanie, a bez odpowiedzi wraca poprzedni układ. Jeśli Screenry
+  zostanie przerwany w połowie, przy następnym uruchomieniu przywróci poprzedni układ.
+- **Pewne rozpoznawanie monitorów:** profil opisuje konkretny monitor, a nie „ekran 2”. Gdy Screenry nie umie
+  odróżnić dwóch ekranów, niczego nie zmienia i mówi dlaczego.
+- **Menu w zasobniku i skróty globalne**, „Cofnij ostatnie przełączenie” i skrót awaryjny, który włącza wszystkie ekrany.
+- **Polecenia** dla skryptów i Stream Decka.
+- **Polski i angielski**, jasny i ciemny motyw.
+- **Prywatność:** bez konta, bez telemetrii, bez sieci.
+
+## Jak używać
+
+Potrzebujesz Windows 11, [Rusta](https://rustup.rs) i narzędzi C++ z Visual Studio (Build Tools).
+
+```powershell
+git clone https://github.com/9Erza/Screenry.git
+cd Screenry
+cargo build --release
+.\target\release\screenry.exe
+```
+
+Po zalogowaniu na GitHubie możesz też otworzyć zielony przebieg
+[CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobrać `screenry-…` z sekcji „Artifacts”.
+To wersja testowa, a nie wydanie. Nie jest podpisana, więc Windows może przed nią ostrzegać.
+
+Screenry nie ma własnego okna: kliknij jego ikonę obok zegara (może być schowana pod strzałką). Ustaw ekrany
+w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu.
+
+| Skrót | Co robi |
+| --- | --- |
+| `Ctrl+Alt+1` do `Ctrl+Alt+9` | przełącza na profil, w kolejności z menu |
+| `Ctrl+Alt+0` | włącza wszystkie ekrany |
+| `Enter` / `Esc` podczas odliczania | zostawia nowy układ / przywraca poprzedni |
+
+| Polecenie | Co robi |
+| --- | --- |
+| `screenry --save <nazwa>` | zapisuje obecny układ jako profil |
+| `screenry --profiles` | pokazuje profile |
+| `screenry --apply <nazwa>` | przełącza na profil |
+| `screenry --restore-all` | włącza wszystkie podłączone monitory |
+| `screenry --displays` | pokazuje podłączone monitory, niczego nie zmienia |
+
+Profile to pliki tekstowe w `%APPDATA%\Screenry\profiles`. Zawierają numery seryjne Twoich monitorów, więc zastanów się,
+zanim je komuś wyślesz. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numerów seryjnych.
+
+## Znane ograniczenia
+
+- Nie da się jeszcze zapisać powielonych ekranów (ten sam obraz na dwóch monitorach). Screenry o tym mówi.
+- Profil nie obejmuje HDR, urządzeń dźwiękowych ani rozmiaru tekstu (DPI).
+- Każdy monitor z profilu musi być podłączony, także ten, który profil wyłącza.
+- Dwa monitory tego samego modelu bez numerów seryjnych muszą zostać w tych samych gniazdach.
+- Screenry nie uruchamia się jeszcze sam razem z Windows.
+- W sesji pulpitu zdalnego niczego nie zmienia.
 
 ## Planowane funkcje
 
-- **Bezpieczne przełączanie:** układ jest sprawdzany przed zmianą, nowy trzeba potwierdzić, a bez odpowiedzi wraca
-  poprzedni.
-- **Pewne rozpoznawanie monitorów:** profil opisuje konkretny monitor, a nie „ekran 2”. Gdy Screenry nie umie
-  odróżnić dwóch ekranów, zapyta.
-- **Zasobnik i skróty globalne** do szybkiej zmiany oraz skrót awaryjny, który włącza wszystkie ekrany.
+- **Start razem z Windows**, okno ustawień, import i eksport profili.
 - **Reguły:** profil dla gry, stacji dokującej lub podłączonego monitora i powrót po wszystkim.
-- **Wiersz poleceń** dla Stream Decka i skryptów.
-- **Polski i angielski** od pierwszej wersji.
-- **Prywatność:** bez konta i telemetrii, bez sieci, chyba że klikniesz sprawdzanie aktualizacji.
 
 Najpierw powstaje wersja na Windows 11. macOS i Linux są planowane po wersji 1.0, z funkcjami, na które pozwalają
 te systemy. Projekt i etapy opisuje [docs/PLAN.md](docs/PLAN.md) (po angielsku).

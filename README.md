@@ -14,34 +14,85 @@ Save how your screens are set up, then change the whole layout with one click or
 [![License](https://img.shields.io/badge/license-GPL--3.0-2EA44F?style=flat-square)](NOTICE.md)
 ![Status](https://img.shields.io/badge/status-in%20development-EAB45D?style=flat-square)
 
-[Planned features](#planned-features) · [Plan](docs/PLAN.md) · [Security](SECURITY.md) · [Support the project](https://buymeacoffee.com/9erza)
+[How to use it](#how-to-use-it) · [Planned features](#planned-features) · [Plan](docs/PLAN.md) · [Security](SECURITY.md) · [Support the project](https://buymeacoffee.com/9erza)
 
 </div>
 
 > [!NOTE]
-> **Screenry is in early development.** There is nothing to download yet.
+> **Screenry is in early development and has no release yet.** You can build it yourself or take the test build from a
+> CI run (below). So far it has been tried on one computer with three DisplayPort monitors.
 
 ---
 
 ## What is Screenry?
 
 One layout for work, another for games, a third for films on the TV. Windows makes you click through its settings
-every time. Screenry is meant to save each layout as a named profile: which screens are on, their resolution,
-refresh rate, rotation, position and which one is the main screen.
+every time. Screenry saves each layout as a named profile: which screens are on, their resolution, refresh rate,
+rotation, position and which one is the main screen.
 
-The idea is a small native program that sits in the tray, works offline and never leaves you with a black screen.
+It is a small native program that sits in the tray, works offline and is built never to leave you with a black screen.
+
+## What works now
+
+- **Profiles:** save the current layout under a name, switch to it, update it, delete it.
+- **Safe switching:** Windows checks a layout before it is applied, and Screenry reads the result back. A new or changed
+  profile shows a 15-second countdown on every screen; without an answer the previous layout returns. If Screenry is
+  stopped in the middle, the next start brings the previous layout back.
+- **Reliable monitor matching:** a profile describes a specific monitor, not "display 2". If Screenry cannot tell two
+  screens apart, it changes nothing and says why.
+- **Tray menu and global shortcuts**, "Undo last switch" and an emergency shortcut that turns every screen on.
+- **Commands** for scripts and a Stream Deck.
+- **English and Polish**, light and dark theme.
+- **Private:** no account, no telemetry, no network.
+
+## How to use it
+
+You need Windows 11, [Rust](https://rustup.rs) and the C++ build tools of Visual Studio.
+
+```powershell
+git clone https://github.com/9Erza/Screenry.git
+cd Screenry
+cargo build --release
+.\target\release\screenry.exe
+```
+
+Signed in to GitHub, you can also open a green run of the
+[CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under "Artifacts".
+That is a test build, not a release. It is not signed, so Windows may warn about it.
+
+Screenry has no window of its own: click its icon next to the clock (it may be hidden behind the arrow). Set your
+screens up in Windows, choose "Save current layout..." and type a name. Repeat for the next layout.
+
+| Shortcut | What it does |
+| --- | --- |
+| `Ctrl+Alt+1` to `Ctrl+Alt+9` | switch to a profile, in menu order |
+| `Ctrl+Alt+0` | turn on all screens |
+| `Enter` / `Esc` during the countdown | keep the new layout / go back |
+
+| Command | What it does |
+| --- | --- |
+| `screenry --save <name>` | save the current layout as a profile |
+| `screenry --profiles` | list the profiles |
+| `screenry --apply <name>` | switch to a profile |
+| `screenry --restore-all` | turn on every connected monitor |
+| `screenry --displays` | list the connected monitors, changes nothing |
+
+Profiles are text files in `%APPDATA%\Screenry\profiles`. They contain the serial numbers of your monitors, so think
+before you share them. The log is in `%LOCALAPPDATA%\Screenry` and has no serial numbers.
+
+## Known limits
+
+- Duplicated screens (the same picture on two monitors) cannot be saved yet. Screenry says so.
+- HDR, sound devices and the text size (DPI) are not part of a profile.
+- Every monitor of a profile has to be connected, also the ones it turns off.
+- Two monitors of the same model without serial numbers have to stay on the same ports.
+- Screenry does not start with Windows by itself yet.
+- In a Remote Desktop session it changes nothing.
 
 ## Planned features
 
-- **Safe switching:** a layout is tested before it is applied, a new one has to be confirmed, and without an answer
-  the previous one comes back.
-- **Reliable monitor matching:** profiles describe a specific monitor, not "display 2". If Screenry cannot tell two
-  screens apart, it asks.
-- **Tray and global shortcuts** for quick switching, plus an emergency shortcut that turns every screen on.
+- **Start with Windows**, a settings window, import and export of profiles.
 - **Rules:** a profile for a game, a dock or a connected monitor, and back again afterwards.
-- **Command line** for Stream Deck and scripts.
-- **English and Polish** from the first version.
-- **Private:** no account, no telemetry, no network unless you click to check for updates.
 
 Windows 11 comes first. macOS and Linux are planned after version 1.0, with the features those systems allow.
 The design and the stages are in [docs/PLAN.md](docs/PLAN.md).
