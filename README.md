@@ -168,3 +168,5 @@ open source under the same license, be marked as modified, and keep the credit
 *"Based on Screenry by Erza — https://github.com/9Erza/Screenry — https://erza.studio"* in its About screen and README.
 
 © 2026 Erza
+
+
