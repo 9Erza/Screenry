@@ -41,7 +41,8 @@ z czarnym ekranem.
   zostanie przerwany w połowie, przy następnym uruchomieniu przywróci poprzedni układ.
 - **Pewne rozpoznawanie monitorów:** profil opisuje konkretny monitor, a nie „ekran 2”. Gdy Screenry nie umie
   odróżnić dwóch ekranów, niczego nie zmienia i mówi dlaczego.
-- **Start razem z Windows**, włączany w menu w zasobniku.
+- **Okno ustawień:** przełączanie, zmiana nazwy, aktualizacja, eksport, import i usuwanie profili.
+- **Start razem z Windows**, włączany w oknie ustawień albo w menu w zasobniku.
 - **Eksport i import** profili, jako kopia zapasowa albo na inny komputer.
 - **Menu w zasobniku i skróty globalne**, „Cofnij ostatnie przełączenie” i skrót awaryjny, który włącza wszystkie ekrany.
 - **Polecenia** dla skryptów i Stream Decka.
@@ -63,8 +64,9 @@ Po zalogowaniu na GitHubie możesz też otworzyć zielony przebieg
 [CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobrać `screenry-…` z sekcji „Artifacts”.
 To wersja testowa, a nie wydanie. Nie jest podpisana, więc Windows może przed nią ostrzegać.
 
-Screenry nie ma własnego okna: kliknij jego ikonę obok zegara (może być schowana pod strzałką). Ustaw ekrany
-w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu.
+Screenry siedzi obok zegara: kliknij jego ikonę obok zegara (może być schowana pod strzałką). Ustaw ekrany
+w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu. „Ustawienia...” otwierają
+okno z listą profili.
 
 | Skrót | Co robi |
 | --- | --- |
@@ -96,7 +98,6 @@ stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numer�
 
 ## Planowane funkcje
 
-- **Okno ustawień.**
 - **Reguły:** profil dla gry, stacji dokującej lub podłączonego monitora i powrót po wszystkim.
 
 Najpierw powstaje wersja na Windows 11. macOS i Linux są planowane po wersji 1.0, z funkcjami, na które pozwalają

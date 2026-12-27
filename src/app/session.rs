@@ -92,22 +92,34 @@ impl Session {
     }
 
     /// A free and valid name, or why it is not.
-    fn check_name(&self, name: &str) -> Result<String, String> {
+    fn check_name(&self, name: &str, own: Option<&Path>) -> Result<String, String> {
         let max = profile::MAX_NAME.to_string();
         let name = profile::clean_name(name)
             .ok_or_else(|| self.i18n.t_args("profile.name_invalid", &[("max", &max)]))?;
-        match self.list().find(&name) {
+        match self
+            .list()
+            .find(&name)
+            .filter(|e| Some(e.file.as_path()) != own)
+        {
             Some(_) => Err(self.i18n.t_args("profile.name_taken", &[("name", &name)])),
             None => Ok(name),
         }
     }
 
     pub fn save(&mut self, name: &str) -> Result<String, String> {
-        let name = self.check_name(name)?;
+        let name = self.check_name(name, None)?;
         let profile = self.capture(&name)?;
         let saved = self.switcher.store().add(&profile);
         saved.map_err(|e| self.message(&Error::File(e)))?;
         Ok(self.i18n.t_args("profile.saved", &[("name", &name)]))
+    }
+
+    /// The same layout under another name; it stays confirmed.
+    pub fn rename(&mut self, entry: &Entry, name: &str) -> Result<(), String> {
+        let mut profile = entry.profile.clone();
+        profile.name = self.check_name(name, Some(&entry.file))?;
+        let saved = self.switcher.store().replace(&entry.file, &profile);
+        saved.map_err(|e| self.message(&Error::File(e)))
     }
 
     /// The current layout under the same name; it has to be confirmed again.

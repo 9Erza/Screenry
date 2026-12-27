@@ -27,14 +27,13 @@ an own scheduler, plug-ins, a system service.
 
 - **Rust**, stable, one crate, one executable. MSVC toolchain on Windows.
 - **Windows API** through the `windows` crate, called directly.
-- **UI: plain Win32**, with patterns and code from Affix: tray, menu, small windows, theme, scaling, log. Before a
-  larger settings window (stage 2), Slint with the software renderer is measured against the budget and the owner
-  decides. Slint is offered under GPL-3.0-only, among other licenses, which matches this project. The core never depends
-  on the UI library.
+- **UI: plain Win32**, with patterns and code from Affix: tray, menu, small windows, settings, theme, scaling, log.
+  Slint with the software renderer was measured in stage 2 (8.7 MB for a trial window alone) and not taken: owner's
+  decision. The core never depends on the UI library.
 - **Files:** TOML for settings, locales and profiles. One file per profile, with a format version.
 
 Approved dependencies, each added only when first needed: `windows`, `serde`, `toml`, `embed-resource` (build).
-`slint` waits for its measurement in stage 2. Anything else needs the owner's approval.
+Anything else needs the owner's approval.
 
 ## 4. Architecture
 

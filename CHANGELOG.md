@@ -22,3 +22,4 @@ All notable changes to Screenry are documented here. The format follows
 - "Start with Windows" in the tray menu.
 - "Export profile..." and "Import profile..." in the tray menu. Exports leave the monitor serial numbers out unless
   you choose to keep them.
+- Settings window ("Settings..." in the tray menu) with the list of profiles; a profile can be renamed there.

@@ -48,7 +48,7 @@ use super::keep_layout;
 use super::session::Session;
 use crate::core::profile::{Entry, MAX_NAME, file_stem};
 use crate::core::switch::Step;
-use crate::ui::dialog::{self, Spec, Tone};
+use crate::ui::dialog::{self, Press, Spec, Tone};
 use crate::ui::draw::Icon;
 use crate::ui::{ICON_RESOURCE, dispatch, files, mark, menu, theme, wide};
 
@@ -80,6 +80,7 @@ const NOTHING: u16 = 8;
 const AUTOSTART: u16 = 9;
 const EXPORT: u16 = 10;
 const IMPORT: u16 = 11;
+const SETTINGS: u16 = 12;
 /// Position in `Tray::shown_list` added.
 const SWITCH_TO: u16 = 1000;
 const UPDATE_THIS: u16 = 2000;
@@ -111,6 +112,9 @@ struct Tray {
     told: RefCell<String>,
     /// One window with a question at a time.
     asking: Cell<bool>,
+    /// The settings window is open, and these are the profiles in it.
+    in_settings: Cell<bool>,
+    listed: RefCell<Vec<Entry>>,
     show: u32,
     profiles: u32,
     taskbar_created: u32,
@@ -476,6 +480,8 @@ impl Tray {
             autostart.spoken = self.i18n.t_args("profile.active", &name);
         }
         items.push(autostart);
+        let settings = Some(Icon::Sliders);
+        items.push(self.item(SETTINGS, "tray.settings", settings, !waiting));
         let about = self.item(ABOUT, "tray.about", Some(Icon::Info), free);
         items.push(about);
         items.push(self.item(QUIT, "tray.quit", Some(Icon::Power), true));
@@ -571,6 +577,7 @@ impl Tray {
             UNDO => self.act(Session::undo),
             ALL_ON => self.all_on(),
             AUTOSTART => self.toggle_autostart(),
+            SETTINGS => self.settings(),
             ABOUT => {
                 self.ask(about(&self.i18n), |_| Ok(()));
             }
@@ -622,6 +629,78 @@ impl Tray {
             self.notify(&problem);
         }
         self.refresh();
+    }
+
+    /// The settings window, until it is closed. The tray keeps working.
+    fn settings(&self) {
+        if self.in_settings.replace(true) {
+            return dialog::raise_panel();
+        }
+        let text = |key| self.text(key);
+        let spec = Spec {
+            title: text("app.name"),
+            lines: vec![(Tone::Heading, text("settings.profiles"))],
+            list: Some(dialog::List {
+                for_row: [
+                    "settings.switch",
+                    "settings.rename",
+                    "settings.update",
+                    "settings.export",
+                    "settings.delete",
+                ]
+                .map(text)
+                .into(),
+                other: ["tray.save", "tray.import"].map(text).into(),
+                check: text("tray.autostart"),
+            }),
+            yes: text("dialog.close"),
+            ..Spec::default()
+        };
+        let content = || {
+            let (profiles, active) = self.refresh();
+            let row = |(n, entry): (usize, &Entry)| {
+                let name = entry.profile.name.as_str();
+                match active == Some(n) {
+                    true => self.i18n.t_args("profile.active", &[("name", name)]),
+                    false => name.to_owned(),
+                }
+            };
+            let rows = profiles.iter().enumerate().map(row).collect();
+            *self.listed.borrow_mut() = profiles;
+            (rows, crate::platform::autostart())
+        };
+        dialog::panel(spec, content, |press| match press {
+            Press::Row(what, row) => {
+                let entry = self.listed.borrow().get(row).cloned();
+                match what {
+                    0 => {
+                        if let Some(entry) = entry {
+                            self.act(|session| session.switch(&entry));
+                        }
+                    }
+                    1 => self.rename(entry),
+                    2 => self.update(entry),
+                    3 => self.export(entry),
+                    _ => self.delete(entry),
+                }
+            }
+            Press::Other(0) => self.save(),
+            Press::Other(_) => self.import(),
+            Press::Check => self.toggle_autostart(),
+        });
+        self.in_settings.set(false);
+    }
+
+    fn rename(&self, entry: Option<Entry>) {
+        let Some(entry) = entry else { return };
+        let spec = Spec {
+            field: Some(MAX_NAME),
+            ..self.question("rename", &entry.profile.name)
+        };
+        let accept = |name: &str| self.session.borrow_mut().rename(&entry, name);
+        if self.ask(spec, accept) {
+            self.refresh();
+        }
     }
 
     /// A file window, under the same rule as a question.
@@ -921,6 +1000,8 @@ pub fn run(i18n: I18n) -> u8 {
         shortcuts: RefCell::default(),
         told: RefCell::default(),
         asking: Cell::new(false),
+        in_settings: Cell::new(false),
+        listed: RefCell::default(),
         show,
         profiles,
         taskbar_created,

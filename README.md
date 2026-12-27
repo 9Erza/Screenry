@@ -40,7 +40,8 @@ It is a small native program that sits in the tray, works offline and is built n
   stopped in the middle, the next start brings the previous layout back.
 - **Reliable monitor matching:** a profile describes a specific monitor, not "display 2". If Screenry cannot tell two
   screens apart, it changes nothing and says why.
-- **Start with Windows**, switched on in the tray menu.
+- **Settings window:** switch, rename, update, export, import and delete profiles.
+- **Start with Windows**, switched on in the settings window or the tray menu.
 - **Export and import** of profiles, for a backup or another computer.
 - **Tray menu and global shortcuts**, "Undo last switch" and an emergency shortcut that turns every screen on.
 - **Commands** for scripts and a Stream Deck.
@@ -62,8 +63,9 @@ Signed in to GitHub, you can also open a green run of the
 [CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under "Artifacts".
 That is a test build, not a release. It is not signed, so Windows may warn about it.
 
-Screenry has no window of its own: click its icon next to the clock (it may be hidden behind the arrow). Set your
-screens up in Windows, choose "Save current layout..." and type a name. Repeat for the next layout.
+Screenry lives next to the clock: click its icon next to the clock (it may be hidden behind the arrow). Set your
+screens up in Windows, choose "Save current layout..." and type a name. Repeat for the next layout. "Settings..." opens
+a window with the list of profiles.
 
 | Shortcut | What it does |
 | --- | --- |
@@ -94,7 +96,6 @@ without them asks for confirmation at every switch, and two monitors of the same
 
 ## Planned features
 
-- **A settings window.**
 - **Rules:** a profile for a game, a dock or a connected monitor, and back again afterwards.
 
 Windows 11 comes first. macOS and Linux are planned after version 1.0, with the features those systems allow.

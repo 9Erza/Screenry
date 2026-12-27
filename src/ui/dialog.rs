@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The small windows: a question, a name to type, "About", and the countdown
-//! on every screen. The controls are real ones, so keyboard and screen readers
+//! The windows: a question, a name to type, "About", the countdown on every
+//! screen, and the settings with their list. The controls are real ones, so keyboard and screen readers
 //! work. Each call runs its own message loop until there is an answer; the
 //! tray keeps working meanwhile.
 
@@ -13,33 +13,39 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_VCENTER, EnumDisplayMonitors, GetMonitorInfoW, HDC,
-    HMONITOR, InvalidateRect, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, SetBkColor,
-    SetTextColor,
+    DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, EnumDisplayMonitors,
+    GetMonitorInfoW, HDC, HMONITOR, InvalidateRect, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
+    MonitorFromPoint, SetBkColor, SetTextColor,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{
-    CDDS_PREPAINT, CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED, CDRF_DODEFAULT, CDRF_SKIPDEFAULT,
-    EM_SETLIMITTEXT, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR,
+    CDDS_PREPAINT, CDIS_DISABLED, CDIS_FOCUS, CDIS_HOT, CDIS_SELECTED, CDRF_DODEFAULT,
+    CDRF_SKIPDEFAULT, DRAWITEMSTRUCT, EM_SETLIMITTEXT, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR,
+    ODS_SELECTED,
 };
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetFocus, SetFocus, VK_ESCAPE, VK_RETURN,
+};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    BN_CLICKED, CreateWindowExW, DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, GWL_EXSTYLE,
-    GWL_STYLE, GetClientRect, GetCursorPos, GetDlgCtrlID, GetDlgItem, GetMessageW,
-    GetWindowLongPtrW, GetWindowRect, GetWindowTextW, HICON, HMENU, IDC_ARROW, IMAGE_ICON, IsChild,
-    IsDialogMessageW, KillTimer, LR_DEFAULTSIZE, LR_SHARED, LoadCursorW, LoadImageW, MSG,
-    PostMessageW, PostQuitMessage, RegisterClassW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER,
-    SendMessageW, SetForegroundWindow, SetTimer, SetWindowPos, SetWindowTextW, ShowWindow,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC,
-    WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_NOTIFY, WM_NULL, WM_SETFONT, WM_SETTINGCHANGE,
+    BM_CLICK, BM_GETCHECK, BM_SETCHECK, BN_CLICKED, BS_AUTOCHECKBOX, CreateWindowExW,
+    DefWindowProcW, DestroyWindow, ES_AUTOHSCROLL, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
+    GetCursorPos, GetDlgCtrlID, GetDlgItem, GetMessageW, GetWindowLongPtrW, GetWindowRect,
+    GetWindowTextW, HICON, HMENU, IDC_ARROW, IMAGE_ICON, IsChild, IsDialogMessageW, KillTimer,
+    LB_ADDSTRING, LB_GETCURSEL, LB_GETTEXT, LB_RESETCONTENT, LB_SETCURSEL, LB_SETITEMHEIGHT,
+    LBN_DBLCLK, LBS_HASSTRINGS, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY, LBS_OWNERDRAWFIXED,
+    LR_DEFAULTSIZE, LR_SHARED, LoadCursorW, LoadImageW, MSG, PostMessageW, PostQuitMessage,
+    RegisterClassW, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetForegroundWindow,
+    SetTimer, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED,
+    WM_DRAWITEM, WM_ERASEBKGND, WM_KEYDOWN, WM_NOTIFY, WM_NULL, WM_SETFONT, WM_SETTINGCHANGE,
     WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{BOOL, PCWSTR, w};
 
-use super::draw::{Area, Canvas};
+use super::draw::{Area, Canvas, Icon};
 use super::look::{Look, buffered, pixel, text};
 use super::{ICON_RESOURCE, theme, wide};
 
@@ -60,6 +66,15 @@ const EDIT: i32 = 50;
 const ERROR: i32 = 51;
 const LINES: i32 = 100;
 const LINKS: i32 = 200;
+/// Above `LINKS`: Enter presses the button with the focus.
+const ACTIONS: i32 = 300;
+const CHECK: i32 = 60;
+const LIST: i32 = 61;
+/// Not a control: the window became the active one again.
+const RELOAD: i32 = -1;
+
+const ROW: i32 = 32;
+const ROWS: i32 = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tone {
@@ -82,6 +97,27 @@ pub struct Spec {
     pub no: String,
     /// "Yes" destroys something.
     pub danger: bool,
+    /// A list with buttons of its own; only for `panel`.
+    pub list: Option<List>,
+}
+
+/// The labels around the list of a `panel`. What is in it comes from `panel`.
+#[derive(Clone, Default)]
+pub struct List {
+    /// For the chosen row. The first one is also a double click and Enter.
+    pub for_row: Vec<String>,
+    pub other: Vec<String>,
+    pub check: String,
+}
+
+/// What the user did in a `panel`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    /// Which of `for_row`, and on which row.
+    Row(usize, usize),
+    Other(usize),
+    /// The box was clicked.
+    Check,
 }
 
 type Answer = Rc<Cell<Option<bool>>>;
@@ -94,6 +130,8 @@ struct Window {
     /// Where the edit box is framed, in physical pixels.
     frame: Cell<RECT>,
     answer: Answer,
+    /// The control of a `panel` that waits to be handled.
+    pressed: Cell<Option<i32>>,
 }
 
 /// A window on the screen; dropping it closes the window.
@@ -152,6 +190,47 @@ pub fn show(spec: Spec, mut accept: impl FnMut(&str) -> Result<(), String>) -> b
             Some(answer) => return answer,
             None => {}
         }
+    }
+}
+
+/// Shows a window with a list until it is closed. `content` gives the rows and
+/// the state of the box, again after every `act`.
+pub fn panel(
+    spec: Spec,
+    mut content: impl FnMut() -> (Vec<String>, bool),
+    mut act: impl FnMut(Press),
+) {
+    let answer = Answer::default();
+    let mut at = POINT::default();
+    // SAFETY: `at` is writable.
+    let _ = unsafe { GetCursorPos(&mut at) };
+    // SAFETY: no pointers.
+    let monitor = unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTOPRIMARY) };
+    let Ok(window) = Window::open(spec, monitor, true, &answer) else {
+        return;
+    };
+    window.fill(content());
+    window.to_front();
+    while answer.get().is_none() && pump() {
+        let Some(id) = window.pressed.take() else {
+            continue;
+        };
+        if let Some(press) = window.meaning(id) {
+            // One thing at a time: nothing here while `act` asks something.
+            window.enable(false);
+            act(press);
+            window.enable(true);
+            window.to_front();
+        }
+        window.fill(content());
+    }
+}
+
+/// Brings an open `panel` in front.
+pub fn raise_panel() {
+    let windows = WINDOWS.with(|w| w.borrow().clone());
+    if let Some(window) = windows.iter().find(|w| w.spec.list.is_some()) {
+        window.to_front();
     }
 }
 
@@ -338,6 +417,7 @@ impl Window {
             error: RefCell::default(),
             frame: Cell::default(),
             answer: Rc::clone(answer),
+            pressed: Cell::default(),
         });
         window.create_controls(instance)?;
         WINDOWS.with(|w| w.borrow_mut().push(Rc::clone(&window)));
@@ -373,6 +453,17 @@ impl Window {
         }
         for (id, (label, _)) in (LINKS..).zip(&spec.links) {
             controls.push((w!("BUTTON"), id, label, tab));
+        }
+        if let Some(list) = &spec.list {
+            let style = LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT;
+            let style = tab | WS_VSCROLL | WINDOW_STYLE(style as u32);
+            controls.push((w!("LISTBOX"), LIST, "", style));
+            let labels = list.for_row.iter().chain(&list.other);
+            for (id, label) in (ACTIONS..).zip(labels) {
+                controls.push((w!("BUTTON"), id, label, tab));
+            }
+            let style = tab | WINDOW_STYLE(BS_AUTOCHECKBOX as u32);
+            controls.push((w!("BUTTON"), CHECK, &list.check, style));
         }
         controls.push((w!("BUTTON"), YES, &spec.yes, tab));
         if !spec.no.is_empty() {
@@ -477,6 +568,41 @@ impl Window {
             place(id, look.fonts.normal, (MARGIN - 8, y, width, LINK));
             y += LINK;
         }
+        if let Some(list) = &self.spec.list {
+            self.frame.set(RECT {
+                left: look.px(MARGIN),
+                top: look.px(y),
+                right: look.px(WIDTH - MARGIN),
+                bottom: look.px(y + ROWS * ROW + 8),
+            });
+            let area = (MARGIN + 4, y + 4, inner - 8, ROWS * ROW);
+            place(LIST, look.fonts.normal, area);
+            if let Some(control) = self.control(LIST) {
+                let height = LPARAM(look.px(ROW) as isize);
+                // SAFETY: no pointers.
+                unsafe { SendMessageW(control, LB_SETITEMHEIGHT, None, Some(height)) };
+            }
+            y += ROWS * ROW + 8 + 8;
+            // Buttons from left to right, in as many lines as they need.
+            let mut id = ACTIONS;
+            for group in [&list.for_row, &list.other] {
+                let mut x = MARGIN - 3;
+                for label in group {
+                    let width = look.measure(self.handle, label, look.fonts.bold) + 32;
+                    let width = width.max(80);
+                    if x > MARGIN && x + width > WIDTH - MARGIN {
+                        x = MARGIN - 3;
+                        y += BUTTON;
+                    }
+                    place(id, look.fonts.normal, (x, y, width, BUTTON));
+                    x += width + 2;
+                    id += 1;
+                }
+                y += BUTTON + 8;
+            }
+            place(CHECK, look.fonts.normal, (MARGIN - 3, y, inner + 6, BUTTON));
+            y += BUTTON;
+        }
         y += 12;
         let mut right = WIDTH - MARGIN;
         for (id, label) in [(NO, &self.spec.no), (YES, &self.spec.yes)] {
@@ -555,6 +681,68 @@ impl Window {
         self.focus(EDIT);
     }
 
+    /// The rows and the box of a `panel`, keeping the chosen row.
+    fn fill(&self, (rows, checked): (Vec<String>, bool)) {
+        let (Some(list), Some(check)) = (self.control(LIST), self.control(CHECK)) else {
+            return;
+        };
+        let chosen = self.row().unwrap_or(0);
+        // SAFETY: our own controls; each string lives during its call.
+        unsafe {
+            SendMessageW(list, LB_RESETCONTENT, None, None);
+            for row in &rows {
+                let row = wide(row);
+                let text = LPARAM(row.as_ptr() as isize);
+                SendMessageW(list, LB_ADDSTRING, None, Some(text));
+            }
+            if !rows.is_empty() {
+                let chosen = WPARAM(chosen.min(rows.len() - 1));
+                SendMessageW(list, LB_SETCURSEL, Some(chosen), None);
+            }
+            let state = WPARAM(usize::from(checked));
+            SendMessageW(check, BM_SETCHECK, Some(state), None);
+            let _ = InvalidateRect(Some(check), None, true);
+        }
+        let for_row = self.spec.list.as_ref().map_or(0, |l| l.for_row.len());
+        for id in (ACTIONS..).take(for_row) {
+            if let Some(button) = self.control(id) {
+                // SAFETY: our own control.
+                let _ = unsafe { EnableWindow(button, !rows.is_empty()) };
+            }
+        }
+    }
+
+    /// The chosen row of the list.
+    fn row(&self) -> Option<usize> {
+        // SAFETY: our own control, no pointers.
+        let row = unsafe { SendMessageW(self.control(LIST)?, LB_GETCURSEL, None, None) };
+        usize::try_from(row.0).ok()
+    }
+
+    fn meaning(&self, id: i32) -> Option<Press> {
+        if id == CHECK {
+            return Some(Press::Check);
+        }
+        let list = self.spec.list.as_ref()?;
+        let n = usize::try_from(id - ACTIONS).ok()?;
+        match n.checked_sub(list.for_row.len()) {
+            Some(other) => Some(Press::Other(other)),
+            None => self.row().map(|row| Press::Row(n, row)),
+        }
+    }
+
+    fn enable(&self, on: bool) {
+        // SAFETY: our own window.
+        let _ = unsafe { EnableWindow(self.handle, on) };
+    }
+
+    /// Wakes the loop that waits for this window.
+    fn signal(&self, id: i32) {
+        self.pressed.set(Some(id));
+        // SAFETY: no pointers.
+        let _ = unsafe { PostMessageW(Some(self.handle), WM_NULL, WPARAM(0), LPARAM(0)) };
+    }
+
     fn focus(&self, id: i32) {
         // SAFETY: our own control.
         let _ = unsafe { SetFocus(self.control(id)) };
@@ -563,7 +751,13 @@ impl Window {
     fn to_front(&self) {
         // SAFETY: our own window.
         let _ = unsafe { SetForegroundWindow(self.handle) };
-        self.focus(if self.spec.field.is_some() { EDIT } else { YES });
+        self.focus(if self.spec.field.is_some() {
+            EDIT
+        } else if self.spec.list.is_some() {
+            LIST
+        } else {
+            YES
+        });
     }
 
     fn press(&self, id: i32) {
@@ -575,6 +769,7 @@ impl Window {
                 // SAFETY: no pointers.
                 let _ = unsafe { PostMessageW(Some(self.handle), WM_NULL, WPARAM(0), LPARAM(0)) };
             }
+            CHECK | ACTIONS.. => self.signal(id),
             _ => {
                 let link = usize::try_from(id - LINKS);
                 if let Some((_, url)) = link.ok().and_then(|n| self.spec.links.get(n)) {
@@ -605,7 +800,7 @@ impl Window {
         let shapes = |canvas: &mut Canvas, whole: Area| {
             canvas.clear(pixel(c.bg));
             let line = look.px(1).max(1) as f32;
-            if self.spec.field.is_some() {
+            if self.spec.field.is_some() || self.spec.list.is_some() {
                 let f = self.frame.get();
                 let [l, t, r, b] = [f.left, f.top, f.right, f.bottom].map(|v| v as f32);
                 let (box_, radius) = (Area::new(l, t, r, b), look.px(6) as f32);
@@ -628,7 +823,7 @@ impl Window {
         let line = usize::try_from(id - LINES).ok();
         let tone = line.and_then(|n| self.spec.lines.get(n)).map(|l| l.0);
         let (color, behind, brush) = match (id, tone) {
-            (EDIT, _) => (c.text, c.surface, look.surface_brush),
+            (EDIT | LIST, _) => (c.text, c.surface, look.surface_brush),
             (ERROR, _) => (c.danger, c.bg, look.bg_brush),
             (_, Some(Tone::Quiet)) => (c.dim, c.bg, look.bg_brush),
             _ => (c.text, c.bg, look.bg_brush),
@@ -648,6 +843,14 @@ impl Window {
         let hot = has(CDIS_HOT.0) || has(CDIS_SELECTED.0);
         let focus = has(CDIS_FOCUS.0);
         let id = draw.hdr.idFrom as i32;
+        if id == CHECK {
+            return self.draw_check(draw, &look, focus);
+        }
+        let action = usize::try_from(id - ACTIONS).ok().and_then(|n| {
+            let list = self.spec.list.as_ref()?;
+            list.for_row.iter().chain(&list.other).nth(n)
+        });
+        let disabled = has(CDIS_DISABLED.0);
         let link = usize::try_from(id - LINKS)
             .ok()
             .and_then(|n| self.spec.links.get(n));
@@ -664,7 +867,8 @@ impl Window {
             }
             _ => {
                 let fill = if hot { c.raised } else { c.surface };
-                (&self.spec.no, fill, Some(c.strong), c.text)
+                let fore = if disabled { c.dim } else { c.text };
+                (action.unwrap_or(&self.spec.no), fill, Some(c.strong), fore)
             }
         };
         let px = |v: i32| look.px(v) as f32;
@@ -699,10 +903,98 @@ impl Window {
         buffered(draw.hdc, &draw.rc, shapes, words);
     }
 
+    fn draw_check(&self, draw: &NMCUSTOMDRAW, look: &Look, focus: bool) {
+        let Some(list) = &self.spec.list else { return };
+        let c = &look.palette;
+        // SAFETY: the control that sent this message, no pointers.
+        let state = unsafe { SendMessageW(draw.hdr.hwndFrom, BM_GETCHECK, None, None) };
+        let px = |v: i32| look.px(v) as f32;
+        let shapes = |canvas: &mut Canvas, all: Area| {
+            canvas.clear(pixel(c.bg));
+            let top = (all.top + all.bottom - px(18)) / 2.0;
+            let square = Area::new(all.left + px(3), top, all.left + px(21), top + px(18));
+            if state.0 != 0 {
+                canvas.fill(square, px(4), pixel(c.accent));
+                canvas.icon(Icon::Check, square.inset(px(2)), pixel(c.on_accent));
+            } else {
+                canvas.fill(square, px(4), pixel(c.surface));
+                canvas.outline(square, px(4), px(1).max(1.0), pixel(c.strong));
+            }
+            if focus {
+                canvas.outline(all, px(9), px(2).max(1.0), pixel(c.text));
+            }
+        };
+        let words = |dc: HDC, all: RECT| {
+            let rect = RECT {
+                left: look.px(30),
+                ..all
+            };
+            let how = DT_LEFT | DT_VCENTER | DT_SINGLELINE;
+            text(dc, &list.check, rect, look.fonts.normal, c.text, how);
+        };
+        buffered(draw.hdc, &draw.rc, shapes, words);
+    }
+
+    /// One line of the list.
+    fn draw_row(&self, draw: &DRAWITEMSTRUCT) {
+        let look = Rc::clone(&self.look.borrow());
+        let c = &look.palette;
+        let chosen = draw.itemState.0 & ODS_SELECTED.0 != 0;
+        let mut name = [0u16; 256];
+        // An empty list has no item, only the focus.
+        let length = match i32::try_from(draw.itemID) {
+            // SAFETY: our own list; a row is a profile name of at most 40
+            // characters and a word, so it fits.
+            Ok(_) => unsafe {
+                SendMessageW(
+                    draw.hwndItem,
+                    LB_GETTEXT,
+                    Some(WPARAM(draw.itemID as usize)),
+                    Some(LPARAM(name.as_mut_ptr() as isize)),
+                )
+                .0
+            },
+            Err(_) => 0,
+        };
+        let name = String::from_utf16_lossy(&name[..length.clamp(0, 255) as usize]);
+        let (fill, fore) = match chosen {
+            true => (c.accent, c.on_accent),
+            false => (c.surface, c.text),
+        };
+        let shapes = |canvas: &mut Canvas, all: Area| {
+            canvas.clear(pixel(c.surface));
+            canvas.fill(all, look.px(4) as f32, pixel(fill));
+        };
+        let words = |dc: HDC, all: RECT| {
+            let rect = RECT {
+                left: look.px(8),
+                ..all
+            };
+            let how = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+            text(dc, &name, rect, look.fonts.normal, fore, how);
+        };
+        buffered(draw.hDC, &draw.rcItem, shapes, words);
+    }
+
     fn handle(&self, message: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
         match message {
             WM_COMMAND if (w.0 >> 16) as u32 == BN_CLICKED && l.0 != 0 => {
                 self.press((w.0 & 0xFFFF) as i32);
+            }
+            WM_COMMAND if (w.0 >> 16) as u32 == LBN_DBLCLK && (w.0 & 0xFFFF) as i32 == LIST => {
+                self.signal(ACTIONS);
+            }
+            WM_DRAWITEM if w.0 as i32 == LIST => {
+                // SAFETY: this message carries a pointer to this structure.
+                self.draw_row(unsafe { &*(l.0 as *const DRAWITEMSTRUCT) });
+                return Some(LRESULT(1));
+            }
+            // Something may have changed while another window was in front.
+            WM_ACTIVATE if w.0 & 0xFFFF != 0 && self.spec.list.is_some() => {
+                if self.pressed.get().is_none() {
+                    self.signal(RELOAD);
+                }
+                return None;
             }
             WM_NOTIFY => {
                 // SAFETY: WM_NOTIFY carries a pointer to at least an NMHDR.
@@ -719,7 +1011,7 @@ impl Window {
                 self.draw_button(draw);
                 return Some(LRESULT(CDRF_SKIPDEFAULT as isize));
             }
-            WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
+            WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
                 return Some(self.colors(HDC(w.0 as *mut _), HWND(l.0 as *mut _)));
             }
             WM_ERASEBKGND => {
@@ -750,7 +1042,14 @@ impl Window {
             k if k == VK_RETURN.0 && !repeated => {
                 // SAFETY: no pointers.
                 let id = unsafe { GetDlgCtrlID(GetFocus()) };
-                self.press(if id == NO || id >= LINKS { id } else { YES });
+                match id {
+                    LIST => self.signal(ACTIONS),
+                    // SAFETY: our own control, no pointers.
+                    CHECK => unsafe {
+                        SendMessageW(GetFocus(), BM_CLICK, None, None);
+                    },
+                    _ => self.press(if id == NO || id >= LINKS { id } else { YES }),
+                }
             }
             k => return k == VK_RETURN.0,
         }
