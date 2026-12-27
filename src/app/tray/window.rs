@@ -261,6 +261,7 @@ impl Tray {
         let check = |key| Widget::Check(text(key));
         let corner = vec![
             (Icon::Github, text("window.github"), GITHUB_URL),
+            (Icon::Globe, text("about.author"), AUTHOR_URL),
             (Icon::Coffee, text("about.support"), SUPPORT_URL),
         ];
         let tab = |key, widgets| Page {
@@ -291,7 +292,7 @@ impl Tray {
                 tab(
                     "window.profiles",
                     vec![
-                        Widget::List,
+                        Widget::List(7),
                         buttons(&[
                             "settings.switch",
                             "settings.rename",
@@ -305,7 +306,8 @@ impl Tray {
                 tab(
                     "window.shortcuts",
                     vec![
-                        Widget::List,
+                        Widget::Columns(text("window.function"), text("window.shortcut")),
+                        Widget::List(9),
                         buttons(&["window.set_key", "window.clear_key"]),
                         check("window.sleep_shortcut"),
                         Widget::Note(text("window.shortcuts_note")),
@@ -358,12 +360,16 @@ impl Tray {
                 "" => self.i18n.t("window.no_key"),
                 key => key,
             };
-            format!("{name}   ·   {key}")
+            format!("{name}\t{key}")
         };
-        let mut off = line(self.i18n.t("tray.sleep"), settings.all_off());
-        if !settings.sleep_shortcut {
-            off = self.i18n.t_args("window.key_inactive", &[("line", &off)]);
-        }
+        let off_name = self.i18n.t("tray.sleep");
+        let off_name = match settings.sleep_shortcut {
+            true => off_name.to_owned(),
+            false => self
+                .i18n
+                .t_args("window.key_inactive", &[("line", off_name)]),
+        };
+        let off = line(&off_name, settings.all_off());
         let mut keys = vec![line(self.i18n.t("tray.all_on"), settings.all_on()), off];
         keys.extend(profiles.iter().map(|entry| {
             let shortcut = entry.profile.shortcut.as_deref().unwrap_or("");

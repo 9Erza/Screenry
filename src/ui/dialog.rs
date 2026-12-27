@@ -57,10 +57,11 @@ use crate::core::shortcut::Shortcut;
 const CLASS: PCWSTR = w!("9Erza.Screenry.Dialog");
 
 // Logical pixels.
-const WIDTH: i32 = 440;
+const WIDTH: i32 = 480;
 const MARGIN: i32 = 24;
 const FIELD: i32 = 36;
-const LINK: i32 = 28;
+const LINK: i32 = 44;
+const CORNER_SIDE: i32 = 32;
 const BUTTON: i32 = 36;
 const BUTTON_MIN: i32 = 104;
 
@@ -75,6 +76,8 @@ const LINKS: i32 = 200;
 const LIST: i32 = 61;
 const LAST_LIST: i32 = 69;
 const CORNER: i32 = 250;
+/// Two controls per header, below `CARDS`.
+const COLUMNS: i32 = 880;
 const CARDS: i32 = 900;
 const TABS: i32 = 400;
 const BUTTONS: i32 = 500;
@@ -84,8 +87,7 @@ const LABELS: i32 = 800;
 /// Not a control: the window became the active one again.
 const RELOAD: i32 = -1;
 
-const ROW: i32 = 32;
-const ROWS: i32 = 6;
+const ROW: i32 = 36;
 const MAP: i32 = 200;
 const LABEL: i32 = 120;
 
@@ -103,7 +105,8 @@ pub struct Spec {
     pub lines: Vec<(Tone, String)>,
     /// The most characters the user can type; `None` = no field.
     pub field: Option<usize>,
-    pub links: Vec<(String, &'static str)>,
+    /// Picture, name, address; two in a row.
+    pub links: Vec<(Icon, String, &'static str)>,
     /// Enter.
     pub yes: String,
     /// Esc; empty = no button.
@@ -136,8 +139,12 @@ pub enum Widget {
     Check(String),
     /// One line of buttons, or more when they do not fit.
     Buttons(Vec<String>),
-    /// The list. A double click or Enter presses the first button of its page.
-    List,
+    /// The list, so many rows high. A double click or Enter presses the first
+    /// button of its page. A row "name<TAB>Ctrl+A" shows the keys on the
+    /// right, one cap each.
+    List(i32),
+    /// The names of those two columns.
+    Columns(String, String),
     Note(String),
     /// Text in a box of its own, to be noticed.
     Card(String),
@@ -559,12 +566,13 @@ impl Window {
             controls.push((w!("EDIT"), EDIT, "", style));
             controls.push((w!("STATIC"), ERROR, "", text));
         }
-        for (id, (label, _)) in (LINKS..).zip(&spec.links) {
+        for (id, (_, label, _)) in (LINKS..).zip(&spec.links) {
             controls.push((w!("BUTTON"), id, label, tab));
         }
         let (mut button, mut check, mut combo) = (BUTTONS, CHECKS, COMBOS);
         let mut notes = LABELS + 50;
         let (mut lists, mut cards) = (LIST, CARDS);
+        let mut columns = COLUMNS;
         for (id, (_, label, _)) in (CORNER..).zip(&spec.corner) {
             controls.push((w!("BUTTON"), id, label, tab));
         }
@@ -592,7 +600,13 @@ impl Window {
                             button += 1;
                         }
                     }
-                    Widget::List => {
+                    Widget::Columns(left, right) => {
+                        controls.push((w!("STATIC"), columns, left, text));
+                        let style = text | WINDOW_STYLE(2); // SS_RIGHT
+                        controls.push((w!("STATIC"), columns + 1, right, style));
+                        columns += 2;
+                    }
+                    Widget::List(_) => {
                         let style =
                             LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT;
                         let style = tab | WS_VSCROLL | WINDOW_STYLE(style as u32);
@@ -710,10 +724,15 @@ impl Window {
             place(ERROR, look.fonts.small, (MARGIN, y, inner, height));
             y += height + 2;
         }
-        for (id, (label, _)) in (LINKS..).zip(&self.spec.links) {
-            let width = look.measure(self.handle, label, look.fonts.normal) + 16;
-            place(id, look.fonts.normal, (MARGIN - 8, y, width, LINK));
-            y += LINK;
+        if !self.spec.links.is_empty() {
+            y += 6;
+            let width = (inner + 6) / 2;
+            for (n, id) in (LINKS..).take(self.spec.links.len()).enumerate() {
+                let (column, row) = (n as i32 % 2, n as i32 / 2);
+                let x = MARGIN - 3 + column * width;
+                place(id, look.fonts.normal, (x, y + row * LINK, width, LINK));
+            }
+            y += (self.spec.links.len() as i32 + 1) / 2 * LINK;
         }
         if !self.spec.pages.is_empty() {
             y = self.arrange_pages(&look, y, &place);
@@ -769,11 +788,12 @@ impl Window {
             .into_iter()
             .rev()
         {
-            x -= BUTTON;
-            place(id, font, (x, y, BUTTON, BUTTON));
+            x -= CORNER_SIDE;
+            place(id, font, (x, y + 2, CORNER_SIDE, CORNER_SIDE));
         }
         y += BUTTON + 12;
         let (mut lists, mut cards) = (LIST, CARDS);
+        let mut columns = COLUMNS;
         self.cards.borrow_mut().clear();
         let (mut button, mut check, mut combo) = (BUTTONS, CHECKS, COMBOS);
         let mut bottom = y;
@@ -833,23 +853,31 @@ impl Window {
                         }
                         at += BUTTON + 6;
                     }
-                    Widget::List => {
+                    Widget::Columns(..) => {
+                        let half = (inner - 24) / 2;
+                        put(columns, look.fonts.small, (MARGIN + 12, at, half, 18));
+                        let right = (MARGIN + 12 + half, at, half, 18);
+                        put(columns + 1, look.fonts.small, right);
+                        columns += 2;
+                        at += 22;
+                    }
+                    Widget::List(rows) => {
                         if shown {
                             self.frame.set(RECT {
                                 left: look.px(MARGIN),
                                 top: look.px(at),
                                 right: look.px(WIDTH - MARGIN),
-                                bottom: look.px(at + ROWS * ROW + 8),
+                                bottom: look.px(at + rows * ROW + 8),
                             });
                         }
-                        put(lists, font, (MARGIN + 4, at + 4, inner - 8, ROWS * ROW));
+                        put(lists, font, (MARGIN + 4, at + 4, inner - 8, rows * ROW));
                         if let Some(control) = self.control(lists) {
                             let height = LPARAM(look.px(ROW) as isize);
                             // SAFETY: no pointers.
                             unsafe { SendMessageW(control, LB_SETITEMHEIGHT, None, Some(height)) };
                         }
                         lists += 1;
-                        at += ROWS * ROW + 16;
+                        at += rows * ROW + 16;
                     }
                     Widget::Card(card) => {
                         let height =
@@ -891,9 +919,9 @@ impl Window {
         let before = self.spec.pages.iter().take(self.page.get());
         let count = before
             .flat_map(|p| &p.widgets)
-            .filter(|w| matches!(w, Widget::List))
+            .filter(|w| matches!(w, Widget::List(_)))
             .count();
-        let here = self.widgets().iter().any(|w| matches!(w, Widget::List));
+        let here = self.widgets().iter().any(|w| matches!(w, Widget::List(_)));
         here.then(|| LIST + count as i32)
     }
 
@@ -1228,7 +1256,7 @@ impl Window {
             BUTTONS..LABELS => self.signal(id),
             _ => {
                 let at = |base| usize::try_from(id - base).ok();
-                let link = at(LINKS).and_then(|n| self.spec.links.get(n)).map(|l| l.1);
+                let link = at(LINKS).and_then(|n| self.spec.links.get(n)).map(|l| l.2);
                 let corner = at(CORNER)
                     .and_then(|n| self.spec.corner.get(n))
                     .map(|c| c.2);
@@ -1277,7 +1305,7 @@ impl Window {
             || self
                 .widgets()
                 .iter()
-                .any(|w| matches!(w, Widget::List | Widget::Map));
+                .any(|w| matches!(w, Widget::List(_) | Widget::Map));
         let areas = match self.has_map() {
             true => self.map_areas(),
             false => Vec::new(),
@@ -1356,6 +1384,7 @@ impl Window {
         let (color, behind, brush) = match (id, tone) {
             (EDIT | LIST..=LAST_LIST | CARDS.., _) => (c.text, c.surface, look.surface_brush),
             (ERROR, _) => (c.danger, c.bg, look.bg_brush),
+            (COLUMNS..CARDS, _) => (c.dim, c.bg, look.bg_brush),
             (_, Some(Tone::Quiet)) => (c.dim, c.bg, look.bg_brush),
             _ => (c.text, c.bg, look.bg_brush),
         };
@@ -1410,18 +1439,12 @@ impl Window {
             .ok()
             .and_then(|n| self.spec.links.get(n));
         let danger = self.spec.danger && !c.contrast;
-        let (label, fill, border, fore) = match (id, link) {
-            (_, Some((label, _))) => {
-                let fore = if c.contrast { c.text } else { c.accent };
-                (
-                    label.as_str(),
-                    if hot { c.raised } else { c.bg },
-                    None,
-                    fore,
-                )
-            }
-            (YES, _) if danger => (self.spec.yes.as_str(), c.danger, None, c.bg),
-            (YES, _) => {
+        if let Some((icon, label, _)) = link {
+            return self.draw_link(draw, &look, (hot, focus), *icon, label);
+        }
+        let (label, fill, border, fore) = match id {
+            YES if danger => (self.spec.yes.as_str(), c.danger, None, c.bg),
+            YES => {
                 let fill = if hot { c.accent_hover } else { c.accent };
                 (self.spec.yes.as_str(), fill, None, c.on_accent)
             }
@@ -1454,20 +1477,43 @@ impl Window {
             }
         };
         let words = |dc: HDC, all: RECT| {
-            let (font, align) = match link {
-                Some(_) => (look.fonts.normal, DT_LEFT),
-                None => (look.fonts.bold, DT_CENTER),
+            let how = DT_CENTER | DT_VCENTER | DT_SINGLELINE;
+            text(dc, label, all, look.fonts.bold, fore, how);
+        };
+        buffered(draw.hdc, &draw.rc, shapes, words);
+    }
+
+    /// A tile with a picture and a name that opens a page.
+    fn draw_link(
+        &self,
+        draw: &NMCUSTOMDRAW,
+        look: &Look,
+        (hot, focus): (bool, bool),
+        icon: Icon,
+        label: &str,
+    ) {
+        let c = &look.palette;
+        let px = |v: i32| look.px(v) as f32;
+        let shapes = |canvas: &mut Canvas, all: Area| {
+            canvas.clear(pixel(c.bg));
+            let body = all.inset(px(3));
+            canvas.fill(body, px(6), pixel(if hot { c.raised } else { c.surface }));
+            canvas.outline(body, px(6), px(1).max(1.0), pixel(c.strong));
+            let top = (body.top + body.bottom - px(20)) / 2.0;
+            let left = body.left + px(12);
+            let square = Area::new(left, top, left + px(20), top + px(20));
+            canvas.icon(icon, square, pixel(c.accent));
+            if focus {
+                canvas.outline(all, px(9), px(2).max(1.0), pixel(c.text));
+            }
+        };
+        let words = |dc: HDC, all: RECT| {
+            let rect = RECT {
+                left: look.px(46),
+                ..all
             };
-            let left = if link.is_some() { look.px(8) } else { 0 };
-            let rect = RECT { left, ..all };
-            text(
-                dc,
-                label,
-                rect,
-                font,
-                fore,
-                align | DT_VCENTER | DT_SINGLELINE,
-            );
+            let how = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+            text(dc, label, rect, look.fonts.normal, c.text, how);
         };
         buffered(draw.hdc, &draw.rc, shapes, words);
     }
@@ -1524,22 +1570,62 @@ impl Window {
             },
             Err(_) => 0,
         };
-        let name = String::from_utf16_lossy(&name[..length.clamp(0, 255) as usize]);
+        let row = String::from_utf16_lossy(&name[..length.clamp(0, 255) as usize]);
+        let (name, keys) = row.split_once('\t').unwrap_or((&row, ""));
         let (fill, fore) = match chosen {
             true => (c.accent, c.on_accent),
             false => (c.surface, c.text),
         };
+        // One cap per key, from the right. Text without "+" is just a word.
+        let mut caps: Vec<(&str, RECT, bool)> = Vec::new();
+        let mut right = draw.rcItem.right - draw.rcItem.left - look.px(8);
+        let middle = (draw.rcItem.bottom - draw.rcItem.top) / 2;
+        for key in keys.rsplit('+').filter(|k| !k.is_empty()) {
+            let boxed = keys.contains('+') || (key.starts_with('F') && key.len() <= 3);
+            let width = look.measure(self.handle, key, look.fonts.small) + look.px(14);
+            let width = width.max(look.px(24));
+            let rect = RECT {
+                left: right - width,
+                top: middle - look.px(11),
+                right,
+                bottom: middle + look.px(11),
+            };
+            caps.push((key, rect, boxed));
+            right -= width + look.px(4);
+        }
         let shapes = |canvas: &mut Canvas, all: Area| {
             canvas.clear(pixel(c.surface));
             canvas.fill(all, look.px(4) as f32, pixel(fill));
+            if !chosen {
+                let y = all.bottom - 1.0;
+                canvas.line(&[(all.left, y), (all.right, y)], 1.0, pixel(c.raised));
+            }
+            for (_, r, _) in caps.iter().filter(|cap| cap.2) {
+                let [l, t, r, b] = [r.left, r.top, r.right, r.bottom].map(|v| v as f32);
+                let cap = Area::new(all.left + l, all.top + t, all.left + r, all.top + b);
+                canvas.fill(cap, look.px(4) as f32, pixel(c.bg));
+                canvas.outline(
+                    cap,
+                    look.px(4) as f32,
+                    look.px(1).max(1) as f32,
+                    pixel(c.strong),
+                );
+            }
         };
         let words = |dc: HDC, all: RECT| {
             let rect = RECT {
                 left: look.px(8),
+                right,
                 ..all
             };
             let how = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
-            text(dc, &name, rect, look.fonts.normal, fore, how);
+            text(dc, name, rect, look.fonts.normal, fore, how);
+            for (key, rect, boxed) in &caps {
+                let color = if *boxed { c.text } else { fore };
+                let color = if chosen || *boxed { color } else { c.dim };
+                let how = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+                text(dc, key, *rect, look.fonts.small, color, how);
+            }
         };
         buffered(draw.hDC, &draw.rcItem, shapes, words);
     }

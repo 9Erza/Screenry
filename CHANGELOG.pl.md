@@ -10,28 +10,18 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 
 ### Dodane
 
-- `screenry --displays` pokazuje podłączone monitory, także te wyłączone w systemie Windows. Niczego nie zmienia.
-- Profile: `screenry --save <nazwa>` zapamiętuje obecny układ monitorów, `--profiles` pokazuje listę profili.
-- `screenry --apply <nazwa>` przełącza na profil. Nowy profil trzeba potwierdzić w ciągu 15 sekund, inaczej wraca
-  poprzedni układ. Przełączanie przerwane awarią jest cofane przy następnym uruchomieniu.
-- `screenry --restore-all` włącza wszystkie podłączone monitory.
-- Program w zasobniku systemowym: uruchom `screenry.exe` bez parametrów, zapisz obecny układ i przełączaj profile z menu.
-  Nowy lub zmieniony profil pokazuje na każdym ekranie 15-sekundowe odliczanie.
-- Skróty: Ctrl+Alt+1 do Ctrl+Alt+9 przełączają na profile w kolejności z menu, Ctrl+Alt+0 włącza wszystkie podłączone
-  ekrany.
-- „Cofnij ostatnie przełączenie” w menu przywraca układ sprzed przełączenia.
-- „Uruchamiaj razem z Windows” w menu w zasobniku.
-- Eksport i import profili w oknie ustawień. Eksport pomija numery seryjne monitorów, chyba że wybierzesz ich
-  zachowanie.
-- Okno ustawień („Ustawienia...” w menu w zasobniku) do przełączania, zmiany nazwy, aktualizacji, eksportu, importu i usuwania profili.
-- Raport diagnostyczny do zgłaszania błędów („Raport diagnostyczny...” w oknie ustawień albo `screenry --report`),
-  bez numerów seryjnych monitorów.
-- Lewy przycisk na ikonie w zasobniku otwiera małe okno (prawy menu): układanie ekranów przeciąganiem, wybór
-  głównego, włączanie i wyłączanie, rozdzielczość i odświeżanie.
-- „Wyłącz wszystkie monitory” (budzi je mysz albo klawisz) i opcjonalny skrót Ctrl+Alt+Shift+0.
-- Własne skróty dla każdego profilu oraz włączania i wyłączania ekranów (zakładka „Skróty”), nigdy dwa takie same.
-- Shift przy przeciąganiu ekranu wyrównuje krawędzie, rogi i środki. Wyłączone ekrany są pokazane jako przekreślone.
-- Odnośniki do GitHuba autora i Buy Me a Coffee w oknie.
-- Wybór języka: jak w Windows, angielski albo polski.
-- Jeden delikatny, jasny wygląd okien i menu; przy wysokim kontraście kolory z Windows.
+- Profile monitorów: zapisz obecny układ (włączone ekrany, rozdzielczość, odświeżanie, obrót, położenie, ekran główny)
+  pod nazwą, a potem przełączaj, zmieniaj nazwę, aktualizuj i usuwaj.
+- Bezpieczne przełączanie: Windows najpierw sprawdza układ, wynik jest odczytywany po zmianie, a nowy lub zmieniony
+  profil trzeba potwierdzić w ciągu 15 sekund. Przełączenie przerwane awarią jest cofane przy następnym uruchomieniu.
+- Małe okno (lewy przycisk na ikonie w zasobniku): układanie ekranów przeciąganiem, z magnesem pod Shift; włączanie
+  i wyłączanie, wybór głównego, rozdzielczość i odświeżanie. Wyłączone ekrany są pokazane jako przekreślone.
+- Własne skróty dla każdego profilu i włączania wszystkich ekranów, nigdy dwa takie same. „Wyłącz wszystkie monitory”
+  ma osobny skrót, nieaktywny, dopóki go nie włączysz.
+- Menu w zasobniku z profilami, „Cofnij ostatnie przełączenie”, „Włącz wszystkie ekrany” i „Uruchamiaj razem
+  z Windows”.
+- Eksport i import profili; eksport pomija numery seryjne monitorów, chyba że wybierzesz ich zachowanie.
+- Polecenia: `--save`, `--profiles`, `--apply`, `--restore-all`, `--displays`, `--report`.
+- Raport diagnostyczny do zgłaszania błędów, bez numerów seryjnych monitorów.
+- Polski i angielski. Bez konta, telemetrii i sieci.
 - Dwie wersje do pobrania: instalator (dla bieżącego konta, bez praw administratora) i przenośny pojedynczy `.exe`.

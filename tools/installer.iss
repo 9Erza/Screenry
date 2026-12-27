@@ -34,6 +34,7 @@ Source: "..\target\release\screenry.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
 Source: "..\NOTICE.md"; DestDir: "{app}"
 Source: "..\NOTICE.pl.md"; DestDir: "{app}"
+Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"
 Source: "..\README.md"; DestDir: "{app}"
 Source: "..\README.pl.md"; DestDir: "{app}"
 

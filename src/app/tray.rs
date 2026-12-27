@@ -267,7 +267,7 @@ fn icon_from(size: u32, pixels: &[u32]) -> Option<HICON> {
 /// What "About" says.
 fn about(i18n: &I18n) -> Spec {
     let line = |tone, key: &str| (tone, i18n.t(key).to_owned());
-    let link = |key: &str, url| (i18n.t(key).to_owned(), url);
+    let link = |icon, key: &str, url| (icon, i18n.t(key).to_owned(), url);
     Spec {
         title: i18n.t("app.name").to_owned(),
         lines: vec![
@@ -281,10 +281,10 @@ fn about(i18n: &I18n) -> Spec {
             line(Tone::Quiet, "about.attribution"),
         ],
         links: vec![
-            link("about.source", SOURCE_URL),
-            link("about.notice", NOTICE_URL),
-            link("about.author", AUTHOR_URL),
-            link("about.support", SUPPORT_URL),
+            link(Icon::Github, "about.source", SOURCE_URL),
+            link(Icon::Info, "about.notice", NOTICE_URL),
+            link(Icon::Globe, "about.author", AUTHOR_URL),
+            link(Icon::Coffee, "about.support", SUPPORT_URL),
         ],
         yes: i18n.t("dialog.close").to_owned(),
         ..Spec::default()

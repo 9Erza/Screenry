@@ -12,15 +12,29 @@ Save how your screens are set up, then change the whole layout with one click or
 ![Windows](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-stable-B7410E?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPL--3.0-2EA44F?style=flat-square)](NOTICE.md)
-![Status](https://img.shields.io/badge/status-in%20development-EAB45D?style=flat-square)
+[![Release](https://img.shields.io/github/v/release/9Erza/Screenry?style=flat-square&color=EAB45D)](https://github.com/9Erza/Screenry/releases/latest)
 
-[How to use it](#how-to-use-it) · [Planned features](#planned-features) · [Plan](docs/PLAN.md) · [Security](SECURITY.md) · [Support the project](https://buymeacoffee.com/9erza)
+[Website](https://erza.studio/screenry/) · [**Download**](https://github.com/9Erza/Screenry/releases/latest) · [Screenshots](#screenshots) · [How to use it](#how-to-use-it) · [Roadmap](#roadmap) · [Plan](docs/PLAN.md) · [Security](SECURITY.md) · [Support the project](https://buymeacoffee.com/9erza)
 
 </div>
 
+*Based on Screenry by Erza — https://github.com/9Erza/Screenry — https://erza.studio*
+
 > [!NOTE]
-> **Screenry is in early development and has no release yet.** You can take the test build from a CI run (below) or
-> build it yourself. So far it has been tried on one computer with three DisplayPort monitors.
+> **This is the first version.** So far it has been tried on one computer with three DisplayPort monitors. If it works
+> or fails on yours, please [tell us](https://github.com/9Erza/Screenry/issues).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/images/screens-en.png" alt="Arrange the screens"></td>
+    <td width="33%" valign="top"><img src="docs/images/shortcuts-en.png" alt="Your shortcuts"></td>
+    <td width="33%" valign="top"><img src="docs/images/profiles-en.png" alt="Profiles"></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/images/about-en.png" alt="About Screenry" width="50%"></p>
 
 ---
 
@@ -61,10 +75,8 @@ You need Windows 11. No administrator rights are needed. There are two files to 
 - `screenry-…-windows-x64-setup.exe`: the installer. It installs for your user account and adds a Start menu entry.
 - `screenry-…-windows-x64-portable.exe`: the program itself, one file. Put it where it can stay and run it.
 
-Until the first release, take a test build: sign in to GitHub, open a green run of the
-[CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under "Artifacts"
-(both files with their SHA-256 checksums). The build is not signed, so Windows may show "Windows protected your PC":
-choose "More info", then "Run anyway".
+Get them from the [latest release](https://github.com/9Erza/Screenry/releases/latest); each has a SHA-256 checksum next to it. The files are not code-signed, so
+Windows may show "Windows protected your PC": choose "More info", then "Run anyway".
 
 Screenry lives next to the clock (the icon may be hidden behind the arrow). A left click opens the window, a right click
 the menu. Set your screens up in the window or in Windows, choose "Save current layout..." and type a name. Repeat for
@@ -125,12 +137,16 @@ cargo build --release
 - Two monitors of the same model without serial numbers have to stay on the same ports.
 - In a Remote Desktop session it changes nothing.
 
-## Planned features
+## Roadmap
 
-- **Rules:** a profile for a game, a dock or a connected monitor, and back again afterwards.
+| When | What |
+| --- | --- |
+| Next | Fixes from your reports; testing on more hardware |
+| 1.0 | **Rules:** a profile for a game, a dock or a connected monitor, and back again afterwards; "run with profile"; Microsoft Store and winget |
+| Later | **Sound per profile:** choose the speakers and microphone together with the screens, or a profile for sound alone |
+| After 1.0 | **macOS**, and maybe **Linux**, with the features those systems allow |
 
-Windows 11 comes first. macOS and Linux are planned after version 1.0, with the features those systems allow.
-The design and the stages are in [docs/PLAN.md](docs/PLAN.md).
+Windows 11 comes first. The design and the stages are in [docs/PLAN.md](docs/PLAN.md). These are plans, not promises.
 
 ## Related projects
 

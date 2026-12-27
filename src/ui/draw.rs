@@ -26,6 +26,8 @@ pub enum Icon {
     Coffee,
     /// The cat of GitHub, in outline.
     Github,
+    /// A website.
+    Globe,
 }
 
 /// One stroke of an icon, on a 24 x 24 grid.
@@ -73,6 +75,24 @@ fn strokes(icon: Icon) -> &'static [Stroke] {
             const { circle(9.0, 17.0, 3.0) },
         ],
         Icon::Check => &[Line(&[(5.0, 12.5), (10.0, 17.0), (19.0, 7.0)])],
+        Icon::Globe => &[
+            Arc(12.0, 12.0, 9.0, 0.0, 360.0),
+            Line(&[(3.0, 12.0), (21.0, 12.0)]),
+            Line(&[
+                (12.0, 3.0),
+                (9.0, 6.5),
+                (8.0, 12.0),
+                (9.0, 17.5),
+                (12.0, 21.0),
+            ]),
+            Line(&[
+                (12.0, 3.0),
+                (15.0, 6.5),
+                (16.0, 12.0),
+                (15.0, 17.5),
+                (12.0, 21.0),
+            ]),
+        ],
         Icon::Coffee => &[
             Line(&[
                 (4.0, 9.0),
@@ -311,7 +331,7 @@ mod tests {
     fn every_icon_draws_and_shapes_may_leave_the_buffer() {
         use Icon::*;
         for icon in [
-            Plus, Info, Restore, Power, Sliders, Check, Monitor, Coffee, Github,
+            Plus, Info, Restore, Power, Sliders, Check, Monitor, Coffee, Github, Globe,
         ] {
             let mut pixels = vec![0; 48 * 48];
             let mut canvas = Canvas::new(&mut pixels, 48, 48).unwrap();

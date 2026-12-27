@@ -12,15 +12,29 @@ Zapisz ustawienie swoich ekranów, a potem zmieniaj cały układ jednym kliknię
 ![Windows](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-stable-B7410E?style=flat-square)
 [![Licencja](https://img.shields.io/badge/licencja-GPL--3.0-2EA44F?style=flat-square)](NOTICE.pl.md)
-![Status](https://img.shields.io/badge/status-w%20budowie-EAB45D?style=flat-square)
+[![Wydanie](https://img.shields.io/github/v/release/9Erza/Screenry?style=flat-square&color=EAB45D&label=wydanie)](https://github.com/9Erza/Screenry/releases/latest)
 
-[Jak używać](#jak-używać) · [Planowane funkcje](#planowane-funkcje) · [Plan (EN)](docs/PLAN.md) · [Bezpieczeństwo](SECURITY.pl.md) · [Wesprzyj projekt](https://buymeacoffee.com/9erza)
+[Strona](https://erza.studio/screenry/) · [**Pobierz**](https://github.com/9Erza/Screenry/releases/latest) · [Zrzuty](#zrzuty-ekranu) · [Jak używać](#jak-używać) · [Plany](#plany) · [Plan (EN)](docs/PLAN.md) · [Bezpieczeństwo](SECURITY.pl.md) · [Wesprzyj projekt](https://buymeacoffee.com/9erza)
 
 </div>
 
+*Based on Screenry by Erza — https://github.com/9Erza/Screenry — https://erza.studio*
+
 > [!NOTE]
-> **Screenry jest na wczesnym etapie i nie ma jeszcze żadnego wydania.** Możesz pobrać wersję testową z przebiegu CI
-> (opis niżej) albo zbudować program samodzielnie. Do tej pory działał na jednym komputerze z trzema monitorami DisplayPort.
+> **To pierwsza wersja.** Do tej pory działała na jednym komputerze z trzema monitorami DisplayPort. Jeśli u Ciebie
+> działa albo nie, [daj znać](https://github.com/9Erza/Screenry/issues).
+
+## Zrzuty ekranu
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><img src="docs/images/screens-pl.png" alt="Układanie ekranów"></td>
+    <td width="33%" valign="top"><img src="docs/images/shortcuts-pl.png" alt="Własne skróty"></td>
+    <td width="33%" valign="top"><img src="docs/images/profiles-pl.png" alt="Profile"></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/images/about-pl.png" alt="O programie Screenry" width="50%"></p>
 
 ---
 
@@ -62,10 +76,8 @@ Potrzebujesz Windows 11. Prawa administratora nie są potrzebne. Do wyboru są d
 - `screenry-…-windows-x64-setup.exe`: instalator. Instaluje dla Twojego konta i dodaje pozycję w menu Start.
 - `screenry-…-windows-x64-portable.exe`: sam program, jeden plik. Połóż go tam, gdzie może zostać, i uruchom.
 
-Do czasu pierwszego wydania użyj wersji testowej: zaloguj się na GitHubie, otwórz zielony przebieg
-[CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobierz `screenry-…` z sekcji „Artifacts” (oba pliki
-z sumami kontrolnymi SHA-256). Wersja nie jest podpisana, więc Windows może pokazać „System Windows ochronił ten
-komputer”: wybierz „Więcej informacji”, a potem „Uruchom mimo to”.
+Pobierzesz je z [najnowszego wydania](https://github.com/9Erza/Screenry/releases/latest); przy każdym leży suma kontrolna SHA-256. Pliki nie są podpisane, więc
+Windows może pokazać „System Windows ochronił ten komputer”: wybierz „Więcej informacji”, a potem „Uruchom mimo to”.
 
 Screenry siedzi obok zegara (ikona może być schowana pod strzałką). Lewy przycisk otwiera okno, prawy menu. Ustaw
 ekrany w oknie albo w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu.
@@ -126,12 +138,16 @@ cargo build --release
 - Dwa monitory tego samego modelu bez numerów seryjnych muszą zostać w tych samych gniazdach.
 - W sesji pulpitu zdalnego niczego nie zmienia.
 
-## Planowane funkcje
+## Plany
 
-- **Reguły:** profil dla gry, stacji dokującej lub podłączonego monitora i powrót po wszystkim.
+| Kiedy | Co |
+| --- | --- |
+| Teraz | Poprawki z Twoich zgłoszeń; testy na innym sprzęcie |
+| 1.0 | **Reguły:** profil dla gry, stacji dokującej albo podłączonego monitora i powrót po wszystkim; „uruchom z profilem”; Microsoft Store i winget |
+| Później | **Dźwięk w profilu:** głośniki i mikrofon razem z ekranami albo profil tylko z dźwiękiem |
+| Po 1.0 | **macOS** i być może **Linux**, z funkcjami, na które te systemy pozwalają |
 
-Najpierw powstaje wersja na Windows 11. macOS i Linux są planowane po wersji 1.0, z funkcjami, na które pozwalają
-te systemy. Projekt i etapy opisuje [docs/PLAN.md](docs/PLAN.md) (po angielsku).
+Najpierw Windows 11. Projekt i etapy są w [docs/PLAN.md](docs/PLAN.md) (po angielsku). To plany, nie obietnice.
 
 ## Powiązane projekty
 
