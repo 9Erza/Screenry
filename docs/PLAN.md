@@ -8,7 +8,10 @@ Statements marked **(verify)** are assumptions that need a test on real hardware
 Save the current monitor layout as a named profile and switch between profiles safely, from the tray or with a
 shortcut. Small, native, offline. Windows 11 first; macOS and Linux after 1.0.
 
-Not in 1.0: a drag-and-drop layout editor, HDR, brightness, audio, input switching, DPI scaling, window positions,
+Added by the owner on 2026-12-27: a small window that arranges the screens by dragging and sets resolution and refresh
+rate, and "turn off all monitors" (display sleep, never a layout change).
+
+Not in 1.0: HDR, brightness, audio, input switching, DPI scaling, window positions,
 an own scheduler, plug-ins, a system service.
 
 ## 2. Resource budget (targets until measured)

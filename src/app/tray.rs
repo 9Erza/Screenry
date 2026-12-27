@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER, NIM_ADD,
@@ -33,14 +33,16 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, CreateIconIndirect, CreateWindowExW, DefWindowProcW, DestroyIcon,
-    DestroyWindow, FindWindowW, GetCursorPos, GetMessageW, GetSystemMetrics,
-    GetWindowThreadProcessId, HICON, ICONINFO, IDI_APPLICATION, IMAGE_ICON, KillTimer,
-    LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MB_ICONERROR, MSG, MessageBoxW, PostMessageW,
-    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SM_CXICON, SM_CXSMICON, SetTimer,
-    WINDOW_EX_STYLE, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY,
-    WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
+    DestroyWindow, FindWindowW, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId, HICON,
+    ICONINFO, IDI_APPLICATION, IMAGE_ICON, KillTimer, LR_DEFAULTCOLOR, LoadIconW, LoadImageW,
+    MB_ICONERROR, MSG, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
+    RegisterWindowMessageW, SC_MONITORPOWER, SM_CXICON, SM_CXSMICON, SetTimer, WINDOW_EX_STYLE,
+    WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_SETTINGCHANGE,
+    WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
 use windows::core::{PCWSTR, w};
+
+mod window;
 
 use super::cli::VERSION;
 use super::i18n::I18n;
@@ -77,6 +79,11 @@ const QUIT: u16 = 7;
 const NOTHING: u16 = 8;
 const AUTOSTART: u16 = 9;
 const SETTINGS: u16 = 12;
+const SLEEP: u16 = 10;
+/// Shortcut IDs 0 to 9 are digits with Ctrl+Alt; this one has Shift too.
+const SLEEP_SHORTCUT: u16 = 10;
+/// The click that asked for it has to be over before the screens go off.
+const SLEEP_TIMER: usize = 2;
 /// Position in `Tray::shown_list` added.
 const SWITCH_TO: u16 = 1000;
 /// More profiles than this do not fit into the ID ranges, or on any screen.
@@ -105,7 +112,10 @@ struct Tray {
     told: RefCell<String>,
     /// One window with a question at a time.
     asking: Cell<bool>,
-    /// The settings window is open, and these are the profiles in it.
+    draft: RefCell<window::Draft>,
+    /// The page to open the window on again.
+    reopen: Cell<Option<usize>>,
+    /// The main window is open, and these are the profiles in it.
     in_settings: Cell<bool>,
     listed: RefCell<Vec<Entry>>,
     show: u32,
@@ -388,7 +398,11 @@ impl Tray {
         }
         let taken = self.register_shortcuts(list.profiles.len());
         if !taken.is_empty() {
-            let keys: Vec<String> = taken.iter().map(|&d| self.shortcut(d)).collect();
+            let name = |d: &u16| match *d {
+                SLEEP_SHORTCUT => self.text("tray.sleep_shortcut"),
+                d => self.shortcut(d),
+            };
+            let keys: Vec<String> = taken.iter().map(name).collect();
             let keys = keys.join(", ");
             problems.push(self.i18n.t_args("tray.shortcuts_taken", &[("keys", &keys)]));
         }
@@ -405,7 +419,10 @@ impl Tray {
     /// Ctrl+Alt+0 and one digit per profile. Returns the digits another
     /// program has.
     fn register_shortcuts(&self, profiles: usize) -> Vec<u16> {
-        let wanted: Vec<u16> = (0..=profiles.min(9) as u16).collect();
+        let mut wanted: Vec<u16> = (0..=profiles.min(9) as u16).collect();
+        if self.session.borrow().settings().sleep_shortcut {
+            wanted.push(SLEEP_SHORTCUT);
+        }
         let mut working = self.shortcuts.borrow_mut();
         working.retain(|digit| {
             let keep = wanted.contains(digit);
@@ -420,8 +437,12 @@ impl Tray {
             if working.contains(&digit) {
                 continue;
             }
-            let key = u32::from(b'0') + u32::from(digit);
-            let modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+            let mut key = u32::from(b'0') + u32::from(digit);
+            let mut modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+            if digit == SLEEP_SHORTCUT {
+                key = u32::from(b'0');
+                modifiers |= MOD_SHIFT;
+            }
             // SAFETY: our own window, no pointers.
             match unsafe { RegisterHotKey(Some(self.window), i32::from(digit), modifiers, key) } {
                 Ok(()) => working.push(digit),
@@ -459,6 +480,12 @@ impl Tray {
             all_on.spoken = format!("{} {}", all_on.text, all_on.hint);
         }
         items.push(all_on);
+        let mut off = self.item(SLEEP, "tray.sleep", Some(Icon::Power), true);
+        if self.shortcuts.borrow().contains(&SLEEP_SHORTCUT) {
+            off.hint = self.text("tray.sleep_shortcut");
+            off.spoken = format!("{} {}", off.text, off.hint);
+        }
+        items.push(off);
         let on = crate::platform::autostart();
         let tick = on.then_some(Icon::Check);
         let mut autostart = self.item(AUTOSTART, "tray.autostart", tick, true);
@@ -551,7 +578,8 @@ impl Tray {
             UNDO => self.act(Session::undo),
             ALL_ON => self.all_on(),
             AUTOSTART => self.toggle_autostart(),
-            SETTINGS => self.settings(),
+            SETTINGS => self.window(),
+            SLEEP => self.sleep(),
             ABOUT => {
                 self.ask(about(&self.i18n), |_| Ok(()));
             }
@@ -600,69 +628,6 @@ impl Tray {
             self.notify(&problem);
         }
         self.refresh();
-    }
-
-    /// The settings window, until it is closed. The tray keeps working.
-    fn settings(&self) {
-        if self.in_settings.replace(true) {
-            return dialog::raise_panel();
-        }
-        let text = |key| self.text(key);
-        let spec = Spec {
-            title: text("app.name"),
-            lines: vec![(Tone::Heading, text("settings.profiles"))],
-            list: Some(dialog::List {
-                for_row: [
-                    "settings.switch",
-                    "settings.rename",
-                    "settings.update",
-                    "settings.export",
-                    "settings.delete",
-                ]
-                .map(text)
-                .into(),
-                other: ["tray.save", "tray.import", "settings.report"]
-                    .map(text)
-                    .into(),
-                check: text("tray.autostart"),
-            }),
-            yes: text("dialog.close"),
-            ..Spec::default()
-        };
-        let content = || {
-            let (profiles, active) = self.refresh();
-            let row = |(n, entry): (usize, &Entry)| {
-                let name = entry.profile.name.as_str();
-                match active == Some(n) {
-                    true => self.i18n.t_args("profile.active", &[("name", name)]),
-                    false => name.to_owned(),
-                }
-            };
-            let rows = profiles.iter().enumerate().map(row).collect();
-            *self.listed.borrow_mut() = profiles;
-            (rows, crate::platform::autostart())
-        };
-        dialog::panel(spec, content, |press| match press {
-            Press::Row(what, row) => {
-                let entry = self.listed.borrow().get(row).cloned();
-                match what {
-                    0 => {
-                        if let Some(entry) = entry {
-                            self.act(|session| session.switch(&entry));
-                        }
-                    }
-                    1 => self.rename(entry),
-                    2 => self.update(entry),
-                    3 => self.export(entry),
-                    _ => self.delete(entry),
-                }
-            }
-            Press::Other(0) => self.save(),
-            Press::Other(1) => self.import(),
-            Press::Other(_) => self.report(),
-            Press::Check => self.toggle_autostart(),
-        });
-        self.in_settings.set(false);
     }
 
     fn rename(&self, entry: Option<Entry>) {
@@ -730,6 +695,12 @@ impl Tray {
                 self.notify(&self.i18n.t_args("error.file", &[("detail", &detail)]));
             }
         }
+    }
+
+    /// Every monitor to sleep; the mouse or a key wakes them.
+    fn sleep(&self) {
+        // SAFETY: our own window; starts again with every call.
+        unsafe { SetTimer(Some(self.window), SLEEP_TIMER, 600, None) };
     }
 
     fn toggle_autostart(&self) {
@@ -827,7 +798,11 @@ impl Tray {
     fn icon_event(&self, w: WPARAM, l: LPARAM) {
         // Version 4: the event is in LOWORD(lParam), the point in wParam.
         match (l.0 as u32) & 0xFFFF {
-            WM_CONTEXTMENU | NIN_SELECT | NIN_KEYSELECT => self.menu(POINT {
+            NIN_SELECT | NIN_KEYSELECT => {
+                menu::close();
+                self.window();
+            }
+            WM_CONTEXTMENU => self.menu(POINT {
                 x: i32::from(w.0 as u16 as i16),
                 y: i32::from((w.0 >> 16) as u16 as i16),
             }),
@@ -837,6 +812,9 @@ impl Tray {
 
     fn hotkey(&self, digit: usize) {
         menu::close();
+        if digit == usize::from(SLEEP_SHORTCUT) {
+            return self.sleep();
+        }
         if digit == 0 {
             return self.all_on();
         }
@@ -868,6 +846,23 @@ impl Tray {
                 menu::close();
                 self.refresh();
             }
+            WM_TIMER if w.0 == SLEEP_TIMER => {
+                // SAFETY: our own timer.
+                let _ = unsafe { KillTimer(Some(self.window), SLEEP_TIMER) };
+                self.session.borrow().log("monitors off");
+                if !self.session.borrow().is_fake() {
+                    // SAFETY: a documented system command for our own window,
+                    // which DefWindowProcW carries out; 2 = power off.
+                    let _ = unsafe {
+                        PostMessageW(
+                            Some(self.window),
+                            WM_SYSCOMMAND,
+                            WPARAM(SC_MONITORPOWER as usize),
+                            LPARAM(2),
+                        )
+                    };
+                }
+            }
             // Windows switched the colour of the taskbar.
             WM_SETTINGCHANGE => {
                 self.refresh_icon();
@@ -881,12 +876,7 @@ impl Tray {
                 // SAFETY: no pointers.
                 unsafe { PostQuitMessage(0) };
             }
-            m if m == self.show => {
-                let mut at = POINT::default();
-                // SAFETY: `at` is writable.
-                let _ = unsafe { GetCursorPos(&mut at) };
-                self.menu(at);
-            }
+            m if m == self.show => self.window(),
             m if m == self.profiles => {
                 self.refresh();
             }
@@ -997,6 +987,8 @@ pub fn run(i18n: I18n) -> u8 {
         shortcuts: RefCell::default(),
         told: RefCell::default(),
         asking: Cell::new(false),
+        draft: RefCell::default(),
+        reopen: Cell::default(),
         in_settings: Cell::new(false),
         listed: RefCell::default(),
         show,

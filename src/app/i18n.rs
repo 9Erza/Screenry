@@ -5,6 +5,7 @@
 //! Fallback chain: system language -> English -> the key itself.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/locales.rs"));
@@ -12,10 +13,16 @@ mod embedded {
 
 type Strings = HashMap<String, String>;
 
+/// The language the user chose: 0 = that of the system.
+static CHOSEN: AtomicU8 = AtomicU8::new(0);
+
 #[derive(Clone)]
 pub struct I18n {
-    active: Strings,
-    fallback: Strings,
+    system: Strings,
+    english: Strings,
+    polish: Strings,
+    /// The choice of the user does not change this one.
+    fixed: bool,
 }
 
 impl I18n {
@@ -23,15 +30,44 @@ impl I18n {
     pub fn load(system: &str) -> Self {
         let code = system.split(['-', '_']).next().unwrap_or("").to_lowercase();
         Self {
-            active: strings(&code),
-            fallback: strings("en"),
+            system: strings(&code),
+            english: strings("en"),
+            polish: strings("pl"),
+            fixed: false,
         }
     }
 
+    /// For the diagnostic report.
+    pub fn english() -> Self {
+        Self {
+            fixed: true,
+            ..Self::load("en")
+        }
+    }
+
+    /// "en", "pl" or anything else for the language of the system.
+    pub fn choose(language: &str) {
+        let chosen = match language {
+            "en" => 1,
+            "pl" => 2,
+            _ => 0,
+        };
+        CHOSEN.store(chosen, Ordering::Relaxed);
+    }
+
     pub fn t<'a>(&'a self, key: &'a str) -> &'a str {
-        self.active
+        let chosen = match self.fixed {
+            true => 0,
+            false => CHOSEN.load(Ordering::Relaxed),
+        };
+        let active = match chosen {
+            1 => &self.english,
+            2 => &self.polish,
+            _ => &self.system,
+        };
+        active
             .get(key)
-            .or_else(|| self.fallback.get(key))
+            .or_else(|| self.english.get(key))
             .map_or(key, String::as_str)
     }
 

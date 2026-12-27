@@ -41,7 +41,11 @@ z czarnym ekranem.
   zostanie przerwany w połowie, przy następnym uruchomieniu przywróci poprzedni układ.
 - **Pewne rozpoznawanie monitorów:** profil opisuje konkretny monitor, a nie „ekran 2”. Gdy Screenry nie umie
   odróżnić dwóch ekranów, niczego nie zmienia i mówi dlaczego.
-- **Okno ustawień:** przełączanie, zmiana nazwy, aktualizacja, eksport, import i usuwanie profili.
+- **Jedno małe okno** (lewy przycisk na ikonie): układanie ekranów przeciąganiem, wybór głównego, włączanie
+  i wyłączanie, rozdzielczość i odświeżanie. „Zastosuj” prosi o to samo 15-sekundowe potwierdzenie.
+- **Profile w oknie:** przełączanie, zmiana nazwy, aktualizacja, eksport, import i usuwanie.
+- **Wyłącz wszystkie monitory**, czyli usypianie; budzi je mysz albo klawisz. Skrót do tego jest wyłączony, dopóki go
+  nie zaznaczysz.
 - **Start razem z Windows**, włączany w oknie ustawień albo w menu w zasobniku.
 - **Eksport i import** profili, jako kopia zapasowa albo na inny komputer.
 - **Menu w zasobniku i skróty globalne**, „Cofnij ostatnie przełączenie” i skrót awaryjny, który włącza wszystkie ekrany.
@@ -60,14 +64,14 @@ Potrzebujesz Windows 11. Nic nie trzeba instalować: Screenry to jeden plik i ni
 3. Uruchom `screenry.exe`. Wersja nie jest podpisana, więc Windows może pokazać „System Windows ochronił ten komputer”:
    wybierz „Więcej informacji”, a potem „Uruchom mimo to”.
 
-Screenry siedzi obok zegara: kliknij jego ikonę (może być schowana pod strzałką). Ustaw ekrany w Windows, wybierz
-„Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu. „Ustawienia...” otwierają okno z listą
-profili.
+Screenry siedzi obok zegara (ikona może być schowana pod strzałką). Lewy przycisk otwiera okno, prawy menu. Ustaw
+ekrany w oknie albo w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu.
 
 | Skrót | Co robi |
 | --- | --- |
 | `Ctrl+Alt+1` do `Ctrl+Alt+9` | przełącza na profil, w kolejności z menu |
 | `Ctrl+Alt+0` | włącza wszystkie ekrany |
+| `Ctrl+Alt+Shift+0` | wyłącza wszystkie monitory (tylko po zaznaczeniu w ustawieniach) |
 | `Enter` / `Esc` podczas odliczania | zostawia nowy układ / przywraca poprzedni |
 
 | Polecenie | Co robi |
@@ -80,7 +84,7 @@ profili.
 | `screenry --report` | wypisuje raport diagnostyczny |
 
 Profile to pliki tekstowe w `%APPDATA%\Screenry\profiles`. Zawierają numery seryjne Twoich monitorów, więc zastanów się,
-zanim je komuś wyślesz. „Eksportuj...” w oknie ustawień pomija je, chyba że wybierzesz drugi typ pliku. Profil zaimportowany
+zanim je komuś wyślesz. „Eksportuj...” w oknie pomija je, chyba że wybierzesz drugi typ pliku. Profil zaimportowany
 bez nich prosi o potwierdzenie przy każdym przełączeniu, a dwóch monitorów tego samego modelu nie da się odróżnić.
 „Uruchamiaj razem z Windows” uruchamia `screenry.exe` z miejsca, w którym teraz leży, więc najpierw przenieś go do
 stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numerów seryjnych.
@@ -88,7 +92,7 @@ stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numer�
 ## Coś nie działa?
 
 - Któryś ekran zostaje ciemny: naciśnij `Ctrl+Alt+0`, żeby włączyć wszystkie ekrany.
-- Zgłoś problem na <https://github.com/9Erza/Screenry/issues>. W „Ustawieniach...” wybierz „Raport diagnostyczny...”
+- Zgłoś problem na <https://github.com/9Erza/Screenry/issues>. W oknie, w zakładce „Ustawienia”, wybierz „Raport diagnostyczny...”
   (albo uruchom `screenry --report > raport.txt`) i dołącz ten plik. Jest w nim kompilacja Windows, karta graficzna,
   monitory, profile i ostatnie wiersze dziennika, bez numerów seryjnych monitorów. Są w nim nazwy Twoich profili, więc
   przeczytaj go przed wysłaniem. Raport jest po angielsku.

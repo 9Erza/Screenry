@@ -40,7 +40,10 @@ It is a small native program that sits in the tray, works offline and is built n
   stopped in the middle, the next start brings the previous layout back.
 - **Reliable monitor matching:** a profile describes a specific monitor, not "display 2". If Screenry cannot tell two
   screens apart, it changes nothing and says why.
-- **Settings window:** switch, rename, update, export, import and delete profiles.
+- **One small window** (left click on the icon): arrange the screens by dragging, choose the main one, turn screens on
+  or off, set resolution and refresh rate. Applying asks for the same 15-second confirmation.
+- **Profiles in the window:** switch, rename, update, export, import and delete.
+- **Turn off all monitors** to sleep them; the mouse or a key wakes them. The shortcut for it is off until you tick it.
 - **Start with Windows**, switched on in the settings window or the tray menu.
 - **Export and import** of profiles, for a backup or another computer.
 - **Tray menu and global shortcuts**, "Undo last switch" and an emergency shortcut that turns every screen on.
@@ -59,14 +62,15 @@ You need Windows 11. There is nothing to install: Screenry is one file and needs
 3. Run `screenry.exe`. The build is not signed, so Windows may show "Windows protected your PC": choose "More info",
    then "Run anyway".
 
-Screenry lives next to the clock: click its icon (it may be hidden behind the arrow). Set your screens up in Windows,
-choose "Save current layout..." and type a name. Repeat for the next layout. "Settings..." opens a window with the list
-of profiles.
+Screenry lives next to the clock (the icon may be hidden behind the arrow). A left click opens the window, a right click
+the menu. Set your screens up in the window or in Windows, choose "Save current layout..." and type a name. Repeat for
+the next layout.
 
 | Shortcut | What it does |
 | --- | --- |
 | `Ctrl+Alt+1` to `Ctrl+Alt+9` | switch to a profile, in menu order |
 | `Ctrl+Alt+0` | turn on all screens |
+| `Ctrl+Alt+Shift+0` | turn off all monitors (only when ticked in the settings) |
 | `Enter` / `Esc` during the countdown | keep the new layout / go back |
 
 | Command | What it does |
@@ -79,14 +83,14 @@ of profiles.
 | `screenry --report` | print the diagnostic report |
 
 Profiles are text files in `%APPDATA%\Screenry\profiles`. They contain the serial numbers of your monitors, so think
-before you share them. "Export..." in the settings window leaves them out unless you choose the other file type. A profile imported
+before you share them. "Export..." in the window leaves them out unless you choose the other file type. A profile imported
 without them asks for confirmation at every switch, and two monitors of the same model cannot be told apart.
 "Start with Windows" runs `screenry.exe` from where it is now, so put it in a permanent folder first. The log is in `%LOCALAPPDATA%\Screenry` and has no serial numbers.
 
 ## Something went wrong?
 
 - A screen stays dark: press `Ctrl+Alt+0` to turn on every screen.
-- Report the problem at <https://github.com/9Erza/Screenry/issues>. In "Settings..." choose "Diagnostic report..."
+- Report the problem at <https://github.com/9Erza/Screenry/issues>. In the window, tab "Settings", choose "Diagnostic report..."
   (or run `screenry --report > report.txt`) and attach the file. It lists your Windows build, graphics card, monitors,
   profiles and the last lines of the log, and no monitor serial numbers. It does contain your profile names, so read it
   before you send it.

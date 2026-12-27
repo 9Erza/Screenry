@@ -11,12 +11,14 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiOpenDevRegKey, SetupDiOpenDeviceInterfaceW,
 };
 use windows::Win32::Devices::Display::{
-    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE, DISPLAYCONFIG_DEVICE_INFO_HEADER,
     DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO,
     DISPLAYCONFIG_PIXELFORMAT_32BPP, DISPLAYCONFIG_RATIONAL, DISPLAYCONFIG_ROTATION,
     DISPLAYCONFIG_SCALING, DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE,
-    DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED, DISPLAYCONFIG_SOURCE_MODE,
-    DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
+    DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
+    DISPLAYCONFIG_SOURCE_MODE, DISPLAYCONFIG_TARGET_DEVICE_NAME,
+    DISPLAYCONFIG_TARGET_PREFERRED_MODE, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
     QDC_ALL_PATHS, QueryDisplayConfig, SDC_ALLOW_CHANGES, SDC_APPLY, SDC_SAVE_TO_DATABASE,
     SDC_TOPOLOGY_EXTEND, SDC_USE_DATABASE_CURRENT, SDC_USE_SUPPLIED_DISPLAY_CONFIG, SDC_VALIDATE,
     SET_DISPLAY_CONFIG_FLAGS, SetDisplayConfig,
@@ -27,8 +29,9 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Graphics::Gdi::{
-    DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICEW, DISPLAYCONFIG_PATH_ACTIVE,
-    DISPLAYCONFIG_PATH_MODE_IDX_INVALID, EnumDisplayDevicesW,
+    DEVMODEW, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICEW, DISPLAYCONFIG_PATH_ACTIVE,
+    DISPLAYCONFIG_PATH_MODE_IDX_INVALID, ENUM_DISPLAY_SETTINGS_MODE, EnumDisplayDevicesW,
+    EnumDisplaySettingsExW,
 };
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RRF_RT_REG_BINARY,
@@ -93,9 +96,76 @@ impl Platform for Windows {
         .map_err(code)
     }
 
+    fn modes(&mut self, output: OutputId) -> Vec<(u32, u32, u32)> {
+        modes_of(output).unwrap_or_default()
+    }
+
     fn pause(&mut self) {
         std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+/// What Windows offers for the screen the monitor shows now. A monitor that is
+/// off has only the mode it prefers.
+fn modes_of(output: OutputId) -> Option<Vec<(u32, u32, u32)>> {
+    let (paths, _) = query().ok()?;
+    let ours = |p: &&DISPLAYCONFIG_PATH_INFO| output_of(p) == output;
+    let Some(path) = paths.iter().filter(ours).find(|p| is_active(p)) else {
+        let path = paths.iter().find(ours)?;
+        return preferred_mode(path).map(|m| vec![m]);
+    };
+    let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+            r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+            size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+            adapterId: path.sourceInfo.adapterId,
+            id: path.sourceInfo.id,
+        },
+        ..Default::default()
+    };
+    // SAFETY: the header gives the type and size of the structure around it.
+    if unsafe { DisplayConfigGetDeviceInfo(&mut source.header) } != 0 {
+        return None;
+    }
+    let device = PCWSTR(source.viewGdiDeviceName.as_ptr());
+    let mut modes = Vec::new();
+    for index in 0.. {
+        let mut mode = DEVMODEW {
+            dmSize: size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
+        let number = ENUM_DISPLAY_SETTINGS_MODE(index);
+        // SAFETY: `device` is NUL-terminated, `mode` is writable, its size set.
+        if !unsafe { EnumDisplaySettingsExW(device, number, &mut mode, Default::default()) }
+            .as_bool()
+        {
+            break;
+        }
+        let found = (mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency);
+        if mode.dmBitsPerPel == 32 && !modes.contains(&found) {
+            modes.push(found);
+        }
+    }
+    Some(modes)
+}
+
+fn preferred_mode(path: &DISPLAYCONFIG_PATH_INFO) -> Option<(u32, u32, u32)> {
+    let mut preferred = DISPLAYCONFIG_TARGET_PREFERRED_MODE {
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+            r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE,
+            size: size_of::<DISPLAYCONFIG_TARGET_PREFERRED_MODE>() as u32,
+            adapterId: path.targetInfo.adapterId,
+            id: path.targetInfo.id,
+        },
+        ..Default::default()
+    };
+    // SAFETY: as above.
+    if unsafe { DisplayConfigGetDeviceInfo(&mut preferred.header) } != 0 {
+        return None;
+    }
+    let rate = preferred.targetMode.targetVideoSignalInfo.vSyncFreq;
+    let hz = (f64::from(rate.Numerator) / f64::from(rate.Denominator.max(1))).round();
+    Some((preferred.width, preferred.height, hz as u32))
 }
 
 const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");

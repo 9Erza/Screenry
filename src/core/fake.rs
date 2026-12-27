@@ -139,5 +139,14 @@ impl Platform for Fake {
         Ok(())
     }
 
+    fn modes(&mut self, _: OutputId) -> Vec<(u32, u32, u32)> {
+        vec![
+            (1920, 1080, 144),
+            (1920, 1080, 60),
+            (1280, 720, 144),
+            (1280, 720, 60),
+        ]
+    }
+
     fn pause(&mut self) {}
 }

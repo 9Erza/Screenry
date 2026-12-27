@@ -20,6 +20,8 @@ fn language() -> i18n::I18n {
     let system = crate::platform::ui_language();
     #[cfg(not(windows))]
     let system = String::new();
+    #[cfg(windows)]
+    i18n::I18n::choose(&session::chosen_language());
     i18n::I18n::load(&system)
 }
 

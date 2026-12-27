@@ -26,5 +26,9 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 - Okno ustawień („Ustawienia...” w menu w zasobniku) do przełączania, zmiany nazwy, aktualizacji, eksportu, importu i usuwania profili.
 - Raport diagnostyczny do zgłaszania błędów („Raport diagnostyczny...” w oknie ustawień albo `screenry --report`),
   bez numerów seryjnych monitorów.
+- Lewy przycisk na ikonie w zasobniku otwiera małe okno (prawy menu): układanie ekranów przeciąganiem, wybór
+  głównego, włączanie i wyłączanie, rozdzielczość i odświeżanie.
+- „Wyłącz wszystkie monitory” (budzi je mysz albo klawisz) i opcjonalny skrót Ctrl+Alt+Shift+0.
+- Wybór języka: jak w Windows, angielski albo polski.
 - Jeden delikatny, jasny wygląd okien i menu; przy wysokim kontraście kolory z Windows.
 - Przenośna paczka zip z programem, licencją i dokumentami. Nic nie trzeba instalować.

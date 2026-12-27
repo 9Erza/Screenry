@@ -25,5 +25,9 @@ All notable changes to Screenry are documented here. The format follows
 - Settings window ("Settings..." in the tray menu) to switch, rename, update, export, import and delete profiles.
 - Diagnostic report for bug reports ("Diagnostic report..." in the settings window, or `screenry --report`), without
   monitor serial numbers.
+- A left click on the tray icon opens a small window (a right click the menu): arrange the screens by dragging, choose
+  the main one, turn screens on or off, set resolution and refresh rate.
+- "Turn off all monitors" (they wake with the mouse or a key) and an optional Ctrl+Alt+Shift+0 for it.
+- A choice of language: that of Windows, English or Polish.
 - One soft light look for the windows and the menu; in high contrast the colours of Windows.
 - Portable zip with the program, the license and the documents. Nothing to install.

@@ -7,17 +7,25 @@ use std::path::{Path, PathBuf};
 use super::diagnostic::{self, Facts};
 use super::i18n::I18n;
 use super::log::Log;
-use crate::core::display::{Monitor, layout, same_layout};
+use crate::core::display::{Monitor, OutputId, layout, same_layout};
 use crate::core::matching::{self, Uncertain};
 use crate::core::profile::{self, Entry, ImportError, List, Problem, Profile, Store};
+use crate::core::settings::Settings;
 use crate::core::switch::{Error, Platform, PlatformError, Step, Switcher};
 use crate::platform::{Windows, graphics_adapters, local_time, ui_language, windows_build};
+
+/// Before there is a session: the language is needed for everything.
+pub fn chosen_language() -> String {
+    let root = std::env::var_os("APPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
+    Settings::load(&Store::new(root.join("Screenry")).settings_file()).language
+}
 
 pub struct Session {
     pub i18n: I18n,
     platform: Box<dyn Platform>,
     switcher: Switcher,
     log: Log,
+    fake: bool,
 }
 
 impl Session {
@@ -35,6 +43,7 @@ impl Session {
                 platform: Box::new(crate::core::fake::Fake::demo()),
                 switcher: Switcher::new(store),
                 log,
+                fake: true,
             };
         }
         Self {
@@ -42,6 +51,7 @@ impl Session {
             platform: Box::new(Windows),
             switcher: Switcher::new(Store::new(folder("APPDATA").join("Screenry"))),
             log,
+            fake: false,
         }
     }
 
@@ -50,9 +60,36 @@ impl Session {
         self.log.write(&local_time(), text);
     }
 
+    /// Debug builds with `SCREENRY_FAKE`: nothing real may be touched.
+    pub fn is_fake(&self) -> bool {
+        self.fake
+    }
+
+    pub fn settings(&self) -> Settings {
+        Settings::load(&self.switcher.store().settings_file())
+    }
+
+    pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut settings = self.settings();
+        change(&mut settings);
+        let saved = settings.save(&self.switcher.store().settings_file());
+        saved.map_err(|e| self.message(&Error::File(e)))
+    }
+
+    pub fn modes(&mut self, output: OutputId) -> Vec<(u32, u32, u32)> {
+        self.platform.modes(output)
+    }
+
+    /// The screens as arranged in the window; it has to be confirmed.
+    pub fn try_layout(&mut self, monitors: &[Monitor]) -> Result<Step, String> {
+        let profile = Profile::capture("", monitors);
+        let step = self.switcher.try_layout(&mut *self.platform, &profile);
+        self.report("arrange", step)
+    }
+
     /// The text of the diagnostic report.
     pub fn diagnostic(&mut self) -> String {
-        let english = I18n::load("en");
+        let english = I18n::english();
         let monitors = self.platform.monitors().map_err(|e| format!("{e:?}"));
         let facts = Facts {
             version: super::cli::VERSION,

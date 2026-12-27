@@ -154,8 +154,12 @@ impl Mode {
     /// a value of its own.
     fn same(&self, other: &Self) -> bool {
         let place = |m: &Self| (m.width, m.height, m.x, m.y, m.rotation);
+        // A rate chosen from the list of Windows is a whole number, while the
+        // monitor may run at e.g. 143.97.
+        let whole = self.refresh.1 == 1 || other.refresh.1 == 1;
+        let close = if whole { 1.0 } else { 0.02 };
         let refresh = match (self.refresh_hz(), other.refresh_hz()) {
-            (Some(a), Some(b)) => (a - b).abs() < 0.02,
+            (Some(a), Some(b)) => (a - b).abs() < close,
             _ => true,
         };
         place(self) == place(other) && refresh

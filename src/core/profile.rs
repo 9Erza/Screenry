@@ -206,6 +206,10 @@ impl Store {
         Self { root }
     }
 
+    pub fn settings_file(&self) -> PathBuf {
+        self.root.join("settings.toml")
+    }
+
     fn folder(&self) -> PathBuf {
         self.root.join("profiles")
     }

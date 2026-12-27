@@ -9,7 +9,7 @@
 use std::fs::File;
 use std::io;
 
-use super::display::{Layout, Monitor, layout, same_layout};
+use super::display::{Layout, Monitor, OutputId, layout, same_layout};
 use super::matching::{self, Uncertain};
 use super::profile::{Entry, Profile, Store};
 
@@ -49,6 +49,8 @@ pub enum Action {
 pub trait Platform {
     fn monitors(&mut self) -> Result<Vec<Monitor>, PlatformError>;
     fn set(&mut self, request: Request, action: Action) -> Result<(), PlatformError>;
+    /// The pictures a monitor can show: width, height, whole Hz.
+    fn modes(&mut self, output: OutputId) -> Vec<(u32, u32, u32)>;
     /// Gives the monitors a moment.
     fn pause(&mut self);
 }
@@ -138,6 +140,15 @@ impl Switcher {
 
     pub fn switch(&mut self, platform: &mut dyn Platform, entry: &Entry) -> Result<Step, Error> {
         self.start(platform, &entry.profile, Some(entry.clone()))
+    }
+
+    /// A layout made by hand. Unconfirmed, so it always asks.
+    pub fn try_layout(
+        &mut self,
+        platform: &mut dyn Platform,
+        profile: &Profile,
+    ) -> Result<Step, Error> {
+        self.start(platform, profile, None)
     }
 
     /// Back to the layout from before the last finished switch.
