@@ -1,0 +1,54 @@
+# Teksty interfejsu Screenry: polski. Klucze i symbole {nazwa} muszą być takie same jak w en.toml.
+
+[meta]
+code = "pl"
+name = "Polski"
+
+[strings]
+"cli.usage" = """
+Screenry {version}
+
+  screenry --displays   pokaż podłączone monitory (niczego nie zmienia)
+  screenry --version    pokaż wersję"""
+
+"number.decimal" = ","
+
+"displays.title" = "Podłączone monitory: {count}"
+"displays.name" = "{number}. {name}"
+"displays.name_main" = "{number}. {name} (główny)"
+"displays.unnamed" = "Monitor bez nazwy"
+"displays.unknown" = "nieznane"
+"displays.status_on" = "Stan: włączony"
+"displays.status_off" = "Stan: podłączony, wyłączony w systemie Windows"
+"displays.model" = "Producent i model (EDID): {manufacturer}, {product}"
+"displays.model_unknown" = "Producent i model (EDID): nieznane"
+"displays.serial_usable" = "Przydatny numer seryjny: tak"
+"displays.serial_missing" = "Przydatny numer seryjny: nie"
+"displays.serial_unknown" = "Przydatny numer seryjny: nie wiadomo, nie udało się odczytać danych monitora (EDID)"
+"displays.connector" = "Złącze: {connector}, numer w systemie: {instance}"
+"displays.resolution" = "Rozdzielczość: {width} × {height}"
+"displays.refresh" = "Odświeżanie: {hz} Hz"
+"displays.rotation" = "Obrót: {rotation}"
+"displays.position" = "Położenie: {x}, {y}"
+
+"connector.vga" = "VGA"
+"connector.dvi" = "DVI"
+"connector.hdmi" = "HDMI"
+"connector.displayport" = "DisplayPort"
+"connector.internal" = "ekran wbudowany"
+"connector.wireless" = "bezprzewodowe (Miracast)"
+"connector.adapter" = "karta graficzna na USB lub inna zewnętrzna"
+"connector.virtual" = "monitor wirtualny"
+"connector.other" = "inne (kod Windows {code})"
+
+"rotation.0" = "0° (poziomo)"
+"rotation.90" = "90° (pionowo)"
+"rotation.180" = "180° (poziomo, odwrócony)"
+"rotation.270" = "270° (pionowo, odwrócony)"
+
+"error.remote" = """
+To jest sesja zdalna (na przykład Pulpit zdalny).
+Windows nie pokazuje tu prawdziwych monitorów tego komputera, więc nie ma czego wypisać.
+Uruchom polecenie, siedząc przy komputerze."""
+"error.displays" = "Nie udało się odczytać listy monitorów (błąd Windows {code})."
+"error.platform" = "Na razie Screenry odczytuje monitory tylko w systemie Windows."

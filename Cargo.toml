@@ -1,0 +1,33 @@
+[package]
+name = "screenry"
+version = "0.1.0" # Do not edit by hand: tools/Set-Version.ps1 (source: version.txt)
+edition = "2024"
+description = "Monitor profiles that switch safely"
+authors = ["Eryk (9Erza)"]
+repository = "https://github.com/9Erza/Screenry"
+homepage = "https://erza.studio"
+build = "build.rs"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+# Every new dependency needs the owner's approval (docs/PLAN.md, section 3).
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+
+# WinAPI only on Windows: the tests of the core run everywhere.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Display", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

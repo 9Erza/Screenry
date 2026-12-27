@@ -7,3 +7,7 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 [wersjonowaniem semantycznym](https://semver.org/lang/pl/).
 
 ## [Nieopublikowane]
+
+### Dodane
+
+- `screenry --displays` pokazuje podłączone monitory, także te wyłączone w systemie Windows. Niczego nie zmienia.
