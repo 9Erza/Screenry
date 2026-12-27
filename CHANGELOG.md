@@ -8,6 +8,8 @@ All notable changes to Screenry are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Added
 
 - Monitor profiles: save the current layout (screens on or off, resolution, refresh rate, rotation, position, main

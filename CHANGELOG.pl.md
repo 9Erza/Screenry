@@ -8,6 +8,8 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 
 ## [Nieopublikowane]
 
+## [0.1.0] - 2026-12-27
+
 ### Dodane
 
 - Profile monitorów: zapisz obecny układ (włączone ekrany, rozdzielczość, odświeżanie, obrót, położenie, ekran główny)
