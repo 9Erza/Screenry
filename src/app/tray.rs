@@ -69,8 +69,6 @@ const NIN_KEYSELECT: u32 = NIN_SELECT + 1;
 const DISPLAYS_TIMER: usize = 1;
 
 const SAVE: u16 = 1;
-const UPDATE: u16 = 2;
-const DELETE: u16 = 3;
 const UNDO: u16 = 4;
 const ALL_ON: u16 = 5;
 const ABOUT: u16 = 6;
@@ -78,14 +76,9 @@ const QUIT: u16 = 7;
 /// Never enabled.
 const NOTHING: u16 = 8;
 const AUTOSTART: u16 = 9;
-const EXPORT: u16 = 10;
-const IMPORT: u16 = 11;
 const SETTINGS: u16 = 12;
 /// Position in `Tray::shown_list` added.
 const SWITCH_TO: u16 = 1000;
-const UPDATE_THIS: u16 = 2000;
-const DELETE_THIS: u16 = 3000;
-const EXPORT_THIS: u16 = 4000;
 /// More profiles than this do not fit into the ID ranges, or on any screen.
 const MOST: usize = 999;
 
@@ -453,14 +446,9 @@ impl Tray {
         if items.is_empty() {
             items.push(self.item(NOTHING, "profile.none", None, false));
         }
-        let some = free && !profiles.is_empty();
         let mut save = self.item(SAVE, "tray.save", Some(Icon::Plus), free);
         save.separated = true;
         items.push(save);
-        items.push(self.item(UPDATE, "tray.update", Some(Icon::Sliders), some));
-        items.push(self.item(DELETE, "tray.delete", Some(Icon::Trash), some));
-        items.push(self.item(EXPORT, "tray.export", None, some));
-        items.push(self.item(IMPORT, "tray.import", None, free));
         let undo = !waiting && can_undo;
         let mut undo = self.item(UNDO, "tray.undo", Some(Icon::Restore), undo);
         undo.separated = true;
@@ -485,16 +473,6 @@ impl Tray {
         let about = self.item(ABOUT, "tray.about", Some(Icon::Info), free);
         items.push(about);
         items.push(self.item(QUIT, "tray.quit", Some(Icon::Power), true));
-        self.open_menu(profiles, items);
-    }
-
-    /// The list for "Update", "Delete" and "Export profile".
-    fn pick(&self, first: u16) {
-        let (profiles, active) = self.refresh();
-        let mut items = self.profile_items(&profiles, first, active, true);
-        for item in &mut items {
-            item.hint.clear();
-        }
         self.open_menu(profiles, items);
     }
 
@@ -570,10 +548,6 @@ impl Tray {
                 let _ = unsafe { Shell_NotifyIconW(NIM_SETFOCUS, &data) };
             }
             SAVE => self.save(),
-            UPDATE => self.pick(UPDATE_THIS),
-            DELETE => self.pick(DELETE_THIS),
-            EXPORT => self.pick(EXPORT_THIS),
-            IMPORT => self.import(),
             UNDO => self.act(Session::undo),
             ALL_ON => self.all_on(),
             AUTOSTART => self.toggle_autostart(),
@@ -585,9 +559,6 @@ impl Tray {
                 // SAFETY: our own window.
                 let _ = unsafe { DestroyWindow(self.window) };
             }
-            EXPORT_THIS.. => self.export(entry(EXPORT_THIS)),
-            DELETE_THIS.. => self.delete(entry(DELETE_THIS)),
-            UPDATE_THIS.. => self.update(entry(UPDATE_THIS)),
             SWITCH_TO.. => {
                 if let Some(entry) = entry(SWITCH_TO) {
                     self.act(|session| session.switch(&entry));

@@ -83,7 +83,7 @@ okno z listą profili.
 | `screenry --displays` | pokazuje podłączone monitory, niczego nie zmienia |
 
 Profile to pliki tekstowe w `%APPDATA%\Screenry\profiles`. Zawierają numery seryjne Twoich monitorów, więc zastanów się,
-zanim je komuś wyślesz. „Eksportuj profil...” pomija je, chyba że wybierzesz drugi typ pliku. Profil zaimportowany
+zanim je komuś wyślesz. „Eksportuj...” w oknie ustawień pomija je, chyba że wybierzesz drugi typ pliku. Profil zaimportowany
 bez nich prosi o potwierdzenie przy każdym przełączeniu, a dwóch monitorów tego samego modelu nie da się odróżnić.
 „Uruchamiaj razem z Windows” uruchamia `screenry.exe` z miejsca, w którym teraz leży, więc najpierw przenieś go do
 stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numerów seryjnych.

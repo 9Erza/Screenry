@@ -15,7 +15,6 @@ pub struct Canvas<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Plus,
-    Trash,
     Info,
     /// An arrow going back round.
     Restore,
@@ -47,13 +46,6 @@ fn strokes(icon: Icon) -> &'static [Stroke] {
         Icon::Plus => &[
             Line(&[(12.0, 5.0), (12.0, 19.0)]),
             Line(&[(5.0, 12.0), (19.0, 12.0)]),
-        ],
-        Icon::Trash => &[
-            Line(&[(4.0, 7.0), (20.0, 7.0)]),
-            Line(&[(9.0, 7.0), (9.0, 4.0), (15.0, 4.0), (15.0, 7.0)]),
-            Line(&[(6.0, 7.0), (7.0, 20.0), (17.0, 20.0), (18.0, 7.0)]),
-            Line(&[(10.0, 11.0), (10.0, 16.0)]),
-            Line(&[(14.0, 11.0), (14.0, 16.0)]),
         ],
         Icon::Info => &[
             const { circle(12.0, 12.0, 9.0) },
@@ -277,7 +269,7 @@ mod tests {
     #[test]
     fn every_icon_draws_and_shapes_may_leave_the_buffer() {
         use Icon::*;
-        for icon in [Plus, Trash, Info, Restore, Power, Sliders, Check, Monitor] {
+        for icon in [Plus, Info, Restore, Power, Sliders, Check, Monitor] {
             let mut pixels = vec![0; 48 * 48];
             let mut canvas = Canvas::new(&mut pixels, 48, 48).unwrap();
             canvas.icon(icon, Area::new(0.0, 0.0, 48.0, 48.0), 0xFFFFFF);

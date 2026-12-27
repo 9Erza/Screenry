@@ -82,7 +82,7 @@ a window with the list of profiles.
 | `screenry --displays` | list the connected monitors, changes nothing |
 
 Profiles are text files in `%APPDATA%\Screenry\profiles`. They contain the serial numbers of your monitors, so think
-before you share them. "Export profile..." leaves them out unless you choose the other file type. A profile imported
+before you share them. "Export..." in the settings window leaves them out unless you choose the other file type. A profile imported
 without them asks for confirmation at every switch, and two monitors of the same model cannot be told apart.
 "Start with Windows" runs `screenry.exe` from where it is now, so put it in a permanent folder first. The log is in `%LOCALAPPDATA%\Screenry` and has no serial numbers.
 

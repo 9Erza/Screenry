@@ -21,6 +21,6 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
   ekrany.
 - „Cofnij ostatnie przełączenie” w menu przywraca układ sprzed przełączenia.
 - „Uruchamiaj razem z Windows” w menu w zasobniku.
-- „Eksportuj profil...” i „Importuj profil...” w menu w zasobniku. Eksport pomija numery seryjne monitorów, chyba że
-  wybierzesz ich zachowanie.
-- Okno ustawień („Ustawienia...” w menu w zasobniku) z listą profili; można w nim zmienić nazwę profilu.
+- Eksport i import profili w oknie ustawień. Eksport pomija numery seryjne monitorów, chyba że wybierzesz ich
+  zachowanie.
+- Okno ustawień („Ustawienia...” w menu w zasobniku) do przełączania, zmiany nazwy, aktualizacji, eksportu, importu i usuwania profili.

@@ -20,6 +20,6 @@ All notable changes to Screenry are documented here. The format follows
 - Shortcuts: Ctrl+Alt+1 to Ctrl+Alt+9 switch to the profiles in menu order, Ctrl+Alt+0 turns on every connected screen.
 - "Undo last switch" in the menu returns to the layout from before.
 - "Start with Windows" in the tray menu.
-- "Export profile..." and "Import profile..." in the tray menu. Exports leave the monitor serial numbers out unless
-  you choose to keep them.
-- Settings window ("Settings..." in the tray menu) with the list of profiles; a profile can be renamed there.
+- Export and import of profiles in the settings window. Exports leave the monitor serial numbers out unless you choose
+  to keep them.
+- Settings window ("Settings..." in the tray menu) to switch, rename, update, export, import and delete profiles.
