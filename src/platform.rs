@@ -32,6 +32,7 @@ use windows::Win32::System::Registry::{
     RegGetValueW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
 use windows::core::{PCWSTR, PWSTR, w};
 
@@ -91,6 +92,32 @@ impl Platform for Windows {
     fn pause(&mut self) {
         std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+/// Release builds have no console of their own: borrow the caller's, unless
+/// the output is already redirected to a file or a pipe.
+pub fn attach_parent_console() {
+    use windows::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
+
+    // SAFETY: GetStdHandle takes no pointers.
+    let redirected = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }.is_ok_and(|h| !h.is_invalid());
+    if !redirected {
+        // SAFETY: AttachConsole takes no pointers. Failure (no parent console)
+        // only means there is nowhere to print.
+        let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    }
+}
+
+/// For the log.
+pub fn local_time() -> String {
+    // SAFETY: no pointers from the caller.
+    let t = unsafe { GetLocalTime() };
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+    )
 }
 
 fn code(e: WIN32_ERROR) -> PlatformError {

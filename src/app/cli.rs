@@ -8,7 +8,7 @@ use super::i18n::I18n;
 use super::{commands, session::Session};
 
 /// Product version. Single source: version.txt (checked by build.rs).
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Returns the exit code: 0 done, 1 failed, 2 wrong arguments.
 pub fn run(args: &[String]) -> u8 {
@@ -16,6 +16,9 @@ pub fn run(args: &[String]) -> u8 {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (text, code) = match args[..] {
         ["--version"] => (format!("Screenry {VERSION}"), 0),
+        #[cfg(windows)]
+        [] => return super::tray::run(i18n),
+        #[cfg(not(windows))]
         [] => (usage(&i18n), 0),
         _ => match command(&i18n, &args) {
             Some(Ok(text)) => (text, 0),
@@ -28,7 +31,7 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 /// A closed pipe is not worth a panic.
-fn print(text: &str) {
+pub fn print(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
 

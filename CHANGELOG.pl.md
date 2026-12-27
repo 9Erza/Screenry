@@ -15,3 +15,8 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 - `screenry --apply <nazwa>` przełącza na profil. Nowy profil trzeba potwierdzić w ciągu 15 sekund, inaczej wraca
   poprzedni układ. Przełączanie przerwane awarią jest cofane przy następnym uruchomieniu.
 - `screenry --restore-all` włącza wszystkie podłączone monitory.
+- Program w zasobniku systemowym: uruchom `screenry.exe` bez parametrów, zapisz obecny układ i przełączaj profile z menu.
+  Nowy lub zmieniony profil pokazuje na każdym ekranie 15-sekundowe odliczanie.
+- Skróty: Ctrl+Alt+1 do Ctrl+Alt+9 przełączają na profile w kolejności z menu, Ctrl+Alt+0 włącza wszystkie podłączone
+  ekrany.
+- „Cofnij ostatnie przełączenie” w menu przywraca układ sprzed przełączenia.

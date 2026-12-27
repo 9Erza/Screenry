@@ -235,6 +235,17 @@ impl Store {
         write(file, profile)
     }
 
+    /// Marks the profile as seen working, unless its file has another layout
+    /// by now.
+    pub fn confirm(&self, entry: &Entry) -> io::Result<()> {
+        if read(&entry.file).as_ref() != Ok(&entry.profile) {
+            return Ok(());
+        }
+        let mut profile = entry.profile.clone();
+        profile.confirmed = true;
+        write(&entry.file, &profile)
+    }
+
     pub fn delete(&self, entry: &Entry) -> io::Result<()> {
         fs::remove_file(&entry.file)
     }
@@ -336,6 +347,21 @@ pub mod tests {
             1,
             "no .tmp left"
         );
+    }
+
+    #[test]
+    fn a_profile_changed_or_deleted_meanwhile_is_not_confirmed() {
+        let store = store("confirm");
+        store.add(&sample("x")).unwrap();
+        let old = store.list().profiles[0].clone();
+        let mut new = old.profile.clone();
+        new.monitors.pop();
+        store.replace(&old.file, &new).unwrap();
+        store.confirm(&old).unwrap();
+        assert_eq!(store.list().profiles[0].profile, new);
+        store.delete(&old).unwrap();
+        store.confirm(&old).unwrap();
+        assert!(store.list().profiles.is_empty());
     }
 
     #[test]

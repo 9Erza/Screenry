@@ -15,3 +15,7 @@ All notable changes to Screenry are documented here. The format follows
 - `screenry --apply <name>` switches to a profile. A new profile has to be confirmed within 15 seconds, or the previous
   layout returns. A switch interrupted by a crash is undone at the next start.
 - `screenry --restore-all` turns on every connected monitor.
+- Tray program: start `screenry.exe` without arguments, save the current layout and switch between profiles from the menu.
+  A new or changed profile shows a 15-second countdown on every screen.
+- Shortcuts: Ctrl+Alt+1 to Ctrl+Alt+9 switch to the profiles in menu order, Ctrl+Alt+0 turns on every connected screen.
+- "Undo last switch" in the menu returns to the layout from before.

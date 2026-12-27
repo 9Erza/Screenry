@@ -5,20 +5,27 @@
 use std::path::PathBuf;
 
 use super::i18n::I18n;
+use super::log::Log;
 use crate::core::display::{Monitor, layout, same_layout};
 use crate::core::matching::{self, Uncertain};
 use crate::core::profile::{self, Entry, List, Problem, Profile, Store};
 use crate::core::switch::{Error, Platform, PlatformError, Step, Switcher};
-use crate::platform::Windows;
+use crate::platform::{Windows, local_time};
 
 pub struct Session {
     pub i18n: I18n,
     platform: Box<dyn Platform>,
     switcher: Switcher,
+    log: Log,
 }
 
 impl Session {
     pub fn open(i18n: I18n) -> Self {
+        let folder = |variable: &str| {
+            std::env::var_os(variable).map_or_else(std::env::temp_dir, PathBuf::from)
+        };
+        let file = folder("LOCALAPPDATA").join("Screenry").join("screenry.log");
+        let log = Log::new(file, std::env::var("USERPROFILE").ok());
         #[cfg(debug_assertions)]
         if std::env::var_os("SCREENRY_FAKE").is_some() {
             let store = Store::new(std::env::temp_dir().join("Screenry-fake"));
@@ -26,14 +33,29 @@ impl Session {
                 i18n,
                 platform: Box::new(crate::core::fake::Fake::demo()),
                 switcher: Switcher::new(store),
+                log,
             };
         }
-        let root = std::env::var_os("APPDATA").map_or_else(std::env::temp_dir, PathBuf::from);
         Self {
             i18n,
             platform: Box::new(Windows),
-            switcher: Switcher::new(Store::new(root.join("Screenry"))),
+            switcher: Switcher::new(Store::new(folder("APPDATA").join("Screenry"))),
+            log,
         }
+    }
+
+    /// English; never a serial number.
+    pub fn log(&self, text: &str) {
+        self.log.write(&local_time(), text);
+    }
+
+    /// A switch waits for its confirmation.
+    pub fn is_waiting(&self) -> bool {
+        self.switcher.is_waiting()
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.switcher.can_undo()
     }
 
     pub fn monitors(&mut self) -> Result<Vec<Monitor>, String> {
@@ -64,8 +86,13 @@ impl Session {
         }
     }
 
+    /// Whether the current layout can be saved at all.
+    pub fn check_layout(&mut self) -> Result<(), String> {
+        self.capture("").map(|_| ())
+    }
+
     /// A free and valid name, or why it is not.
-    pub fn check_name(&self, name: &str) -> Result<String, String> {
+    fn check_name(&self, name: &str) -> Result<String, String> {
         let max = profile::MAX_NAME.to_string();
         let name = profile::clean_name(name)
             .ok_or_else(|| self.i18n.t_args("profile.name_invalid", &[("max", &max)]))?;
@@ -83,36 +110,74 @@ impl Session {
         Ok(self.i18n.t_args("profile.saved", &[("name", &name)]))
     }
 
+    /// The current layout under the same name; it has to be confirmed again.
+    pub fn update(&mut self, entry: &Entry) -> Result<(), String> {
+        let profile = self.capture(&entry.profile.name)?;
+        let saved = self.switcher.store().replace(&entry.file, &profile);
+        saved.map_err(|e| self.message(&Error::File(e)))
+    }
+
+    pub fn delete(&mut self, entry: &Entry) -> Result<(), String> {
+        let deleted = self.switcher.store().delete(entry);
+        deleted.map_err(|e| self.message(&Error::File(e)))
+    }
+
     pub fn switch(&mut self, entry: &Entry) -> Result<Step, String> {
         let step = self.switcher.switch(&mut *self.platform, entry);
-        step.map_err(|e| self.message(&e))
+        self.report("switch", step)
+    }
+
+    pub fn undo(&mut self) -> Result<Step, String> {
+        let step = self.switcher.undo(&mut *self.platform);
+        self.report("undo", step)
     }
 
     pub fn keep(&mut self) -> Result<(), String> {
         let kept = self.switcher.keep(&mut *self.platform);
-        kept.map_err(|e| self.message(&e))
+        self.report("keep", kept)
     }
 
     pub fn go_back(&mut self) -> Result<(), String> {
         let back = self.switcher.go_back(&mut *self.platform);
-        back.map_err(|e| self.message(&e))
+        self.report("go back", back)
     }
 
     pub fn restore_all(&mut self) -> Result<Step, String> {
         let step = self.switcher.restore_all(&mut *self.platform);
-        step.map_err(|e| self.message(&e))
+        self.report("turn on all", step)
+    }
+
+    fn report<T: std::fmt::Debug>(
+        &self,
+        what: &str,
+        result: Result<T, Error>,
+    ) -> Result<T, String> {
+        match result {
+            Ok(done) => {
+                self.log(&format!("{what}: {done:?}"));
+                Ok(done)
+            }
+            Err(e) => {
+                self.log(&format!("{what} did not end as asked"));
+                Err(self.message(&e))
+            }
+        }
     }
 
     /// Finishes what a killed Screenry left. What the user should be told.
     pub fn recover(&mut self) -> Option<String> {
         match self.switcher.recover(&mut *self.platform) {
             Ok(false) => None,
-            Ok(true) => Some(self.i18n.t("switch.recovered").to_owned()),
+            Ok(true) => {
+                self.log("the layout from before an interrupted switch is back");
+                Some(self.i18n.t("switch.recovered").to_owned())
+            }
             Err(e) => Some(self.message(&e)),
         }
     }
 
     fn message(&self, error: &Error) -> String {
+        self.log(&format!("error: {error:?}"));
         let i18n = &self.i18n;
         let simple = |key: &str| i18n.t(key).to_owned();
         let with_code = |key: &str, e: &PlatformError| match e {

@@ -204,9 +204,8 @@ impl Switcher {
         };
         self.store.clear_pending()?;
         self.remember_undo(open.before);
-        if let Some(mut entry) = open.entry.filter(|e| !e.profile.confirmed) {
-            entry.profile.confirmed = true;
-            self.store.replace(&entry.file, &entry.profile)?;
+        if let Some(entry) = open.entry.filter(|e| !e.profile.confirmed) {
+            self.store.confirm(&entry)?;
         }
         Ok(())
     }
