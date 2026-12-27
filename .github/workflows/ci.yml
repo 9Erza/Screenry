@@ -32,6 +32,18 @@ jobs:
       - name: Build release
         run: cargo build --release --locked
 
+      - name: Name the build
+        id: build
+        shell: bash
+        run: echo "name=screenry-$(tr -d '[:space:]' < version.txt)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload screenry.exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: target/release/screenry.exe
+          if-no-files-found: error
+
       - name: Repository checks (version, changelogs, EN/PL documents)
         shell: pwsh
         run: ./tools/Check-Repo.ps1
