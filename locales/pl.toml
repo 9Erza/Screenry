@@ -113,6 +113,7 @@ Screenry {version}
 "window.language" = "Język"
 "window.language_auto" = "Jak w Windows"
 "window.sleep_shortcut" = "Ctrl+Alt+Shift+0 wyłącza wszystkie monitory"
+"window.wake_key" = "{key} włącza wszystkie ekrany, gdyby któryś został ciemny."
 "window.sleep_note" = "Wyłączone monitory budzi ruch myszy albo dowolny klawisz."
 "language.en" = "English"
 "language.pl" = "Polski"

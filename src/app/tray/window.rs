@@ -223,6 +223,7 @@ impl Tray {
                         buttons(&["window.apply", "window.revert"]),
                         Widget::Note(text("window.hint")),
                         buttons(&["tray.all_on", "tray.sleep"]),
+                        Widget::Note(self.wake_note()),
                     ],
                 ),
                 tab(
@@ -252,6 +253,17 @@ impl Tray {
             ],
             ..Spec::default()
         }
+    }
+
+    /// How to get the monitors back; it has to be read before they go off.
+    fn wake_note(&self) -> String {
+        let mut note = self.text("window.sleep_note");
+        if self.shortcuts.borrow().contains(&0) {
+            let key = self.shortcut(0);
+            let all = self.i18n.t_args("window.wake_key", &[("key", &key)]);
+            note = format!("{note} {all}");
+        }
+        note
     }
 
     fn window_state(&self) -> State {

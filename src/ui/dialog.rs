@@ -520,6 +520,7 @@ impl Window {
             controls.push((w!("BUTTON"), id, label, tab));
         }
         let (mut button, mut check, mut combo) = (BUTTONS, CHECKS, COMBOS);
+        let mut notes = LABELS + 50;
         for (page, content) in spec.pages.iter().enumerate() {
             controls.push((w!("BUTTON"), TABS + page as i32, &content.tab, tab));
             for widget in &content.widgets {
@@ -551,7 +552,8 @@ impl Window {
                         controls.push((w!("LISTBOX"), LIST, "", style));
                     }
                     Widget::Note(note) => {
-                        controls.push((w!("STATIC"), LABELS + 50 + page as i32, note, text));
+                        controls.push((w!("STATIC"), notes, note, text));
+                        notes += 1;
                     }
                 }
             }
@@ -711,6 +713,7 @@ impl Window {
         y += BUTTON + 12;
         let (mut button, mut check, mut combo) = (BUTTONS, CHECKS, COMBOS);
         let mut bottom = y;
+        let mut notes = LABELS + 50;
         for (number, page) in self.spec.pages.iter().enumerate() {
             let shown = number == self.page.get();
             // A hidden control keeps a size of zero and is not shown.
@@ -786,8 +789,8 @@ impl Window {
                     Widget::Note(note) => {
                         let height =
                             look.wrapped_height(self.handle, note, inner, look.fonts.small);
-                        let id = LABELS + 50 + number as i32;
-                        put(id, look.fonts.small, (MARGIN, at, inner, height));
+                        put(notes, look.fonts.small, (MARGIN, at, inner, height));
+                        notes += 1;
                         at += height + 8;
                     }
                 }
