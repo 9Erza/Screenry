@@ -8,6 +8,7 @@ Save how your screens are set up, then change the whole layout with one click or
 
 [**English**](README.md) · [Polski](README.pl.md)
 
+[![CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml/badge.svg)](https://github.com/9Erza/Screenry/actions/workflows/ci.yml)
 ![Windows](https://img.shields.io/badge/Windows-11-0078D4?style=flat-square)
 ![Rust](https://img.shields.io/badge/Rust-stable-B7410E?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPL--3.0-2EA44F?style=flat-square)](NOTICE.md)
