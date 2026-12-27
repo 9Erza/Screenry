@@ -4,8 +4,8 @@
 
 use super::display::Monitor;
 
-/// Closer than this (desktop pixels) an edge or a middle lines up.
-const SNAP: i32 = 120;
+/// With the magnet, edges and middles closer than this (desktop pixels) line up.
+const SNAP: i32 = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
@@ -40,7 +40,7 @@ fn align(at: i32, marks: impl Iterator<Item = i32>) -> i32 {
 }
 
 /// The free place next to one of `fixed` that is closest to `moved`.
-fn place(fixed: &[Rect], moved: Rect) -> Rect {
+fn place(fixed: &[Rect], moved: Rect, magnet: bool) -> Rect {
     // Edges and middles of all the others line up, also of a neighbour's
     // neighbour.
     let line = |at, size, side: fn(&Rect) -> (i32, i32)| {
@@ -48,7 +48,7 @@ fn place(fixed: &[Rect], moved: Rect) -> Rect {
             let (start, slack) = (side(g).0, side(g).1 - size);
             [start, start + slack, start + slack / 2]
         });
-        align(at, marks)
+        if magnet { align(at, marks) } else { at }
     };
     let sides = fixed.iter().flat_map(|f| {
         // Touching needs at least one common pixel along the side.
@@ -74,8 +74,9 @@ fn place(fixed: &[Rect], moved: Rect) -> Rect {
 }
 
 /// Places the monitors that are on, one after the other: `last` (the one just
-/// dragged) after all others, the others outwards from `main`.
-pub fn settle(monitors: &mut [Monitor], main: usize, last: Option<usize>) {
+/// dragged) after all others, the others outwards from `main`. With `magnet`
+/// the dragged one also lines up with edges, corners and middles.
+pub fn settle(monitors: &mut [Monitor], main: usize, last: Option<usize>, magnet: bool) {
     let rect = |m: &Monitor| {
         m.mode.map(|m| Rect {
             x: m.x,
@@ -107,7 +108,7 @@ pub fn settle(monitors: &mut [Monitor], main: usize, last: Option<usize>) {
         let r = if fixed.is_empty() || fine {
             r
         } else {
-            place(&fixed, r)
+            place(&fixed, r, magnet)
         };
         done.push((n, r));
     }
@@ -145,7 +146,7 @@ mod tests {
     #[test]
     fn a_touching_layout_stays() {
         let mut m = three((0, 0), (0, -1080), (1920, -1));
-        settle(&mut m, 0, None);
+        settle(&mut m, 0, None, false);
         assert_eq!(places(&m), [(0, 0), (0, -1080), (1920, -1)]);
     }
 
@@ -153,11 +154,15 @@ mod tests {
     fn a_dragged_monitor_snaps_beside_the_others() {
         // Dropped far to the left, nearly level: flush and aligned.
         let mut m = three((0, 0), (1920, 0), (-2500, 40));
-        settle(&mut m, 0, Some(2));
+        settle(&mut m, 0, Some(2), true);
         assert_eq!(places(&m), [(0, 0), (1920, 0), (-1920, 0)]);
+        // Without the magnet it only closes the gap.
+        let mut m = three((0, 0), (1920, 0), (-2500, 40));
+        settle(&mut m, 0, Some(2), false);
+        assert_eq!(places(&m)[2], (-1920, 40));
         // Dropped on top of another one.
         let mut m = three((0, 0), (1920, 0), (100, 900));
-        settle(&mut m, 0, Some(2));
+        settle(&mut m, 0, Some(2), true);
         assert_eq!(places(&m)[2], (0, 1080));
     }
 
@@ -165,7 +170,7 @@ mod tests {
     fn the_main_monitor_is_at_zero_and_gaps_close() {
         let mut m = three((0, 0), (1920, 0), (3840, 0));
         m[1].mode = None;
-        settle(&mut m, 2, None);
+        settle(&mut m, 2, None, false);
         assert_eq!(places(&m), [(-1920, 0), (0, 0)]);
     }
 }

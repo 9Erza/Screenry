@@ -43,7 +43,10 @@ It is a small native program that sits in the tray, works offline and is built n
 - **One small window** (left click on the icon): arrange the screens by dragging, choose the main one, turn screens on
   or off, set resolution and refresh rate. Applying asks for the same 15-second confirmation.
 - **Profiles in the window:** switch, rename, update, export, import and delete.
-- **Turn off all monitors** to sleep them; the mouse or a key wakes them. The shortcut for it is off until you tick it.
+- **Turn off all monitors** to sleep them; the mouse or a key wakes them. The shortcut for it is off until you tick it
+  in the "Shortcuts" tab.
+- **Your own shortcuts** for profiles and for turning every screen on or off; two functions never share one.
+- **Magnet:** hold `Shift` while dragging a screen to line up edges, corners and middles.
 - **Start with Windows**, switched on in the settings window or the tray menu.
 - **Export and import** of profiles, for a backup or another computer.
 - **Tray menu and global shortcuts**, "Undo last switch" and an emergency shortcut that turns every screen on.
@@ -53,14 +56,15 @@ It is a small native program that sits in the tray, works offline and is built n
 
 ## How to use it
 
-You need Windows 11. There is nothing to install: Screenry is one file and needs no administrator rights.
+You need Windows 11. No administrator rights are needed. There are two files to choose from:
 
-1. Until the first release, take a test build: sign in to GitHub, open a green run of the
-   [CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under
-   "Artifacts". Inside is `screenry-…-windows-x64.zip` and its SHA-256 checksum.
-2. Unpack it into a folder where it can stay, for example `Documents\Screenry`.
-3. Run `screenry.exe`. The build is not signed, so Windows may show "Windows protected your PC": choose "More info",
-   then "Run anyway".
+- `screenry-…-windows-x64-setup.exe`: the installer. It installs for your user account and adds a Start menu entry.
+- `screenry-…-windows-x64-portable.exe`: the program itself, one file. Put it where it can stay and run it.
+
+Until the first release, take a test build: sign in to GitHub, open a green run of the
+[CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under "Artifacts"
+(both files with their SHA-256 checksums). The build is not signed, so Windows may show "Windows protected your PC":
+choose "More info", then "Run anyway".
 
 Screenry lives next to the clock (the icon may be hidden behind the arrow). A left click opens the window, a right click
 the menu. Set your screens up in the window or in Windows, choose "Save current layout..." and type a name. Repeat for
@@ -68,10 +72,12 @@ the next layout.
 
 | Shortcut | What it does |
 | --- | --- |
-| `Ctrl+Alt+1` to `Ctrl+Alt+9` | switch to a profile, in menu order |
+| `Ctrl+Alt+1` to `Ctrl+Alt+9` | switch to a profile (each new profile gets the next free one) |
 | `Ctrl+Alt+0` | turn on all screens |
-| `Ctrl+Alt+Shift+0` | turn off all monitors (only when ticked in the settings) |
+| `Ctrl+Alt+Shift+0` | turn off all monitors (only when made active) |
 | `Enter` / `Esc` during the countdown | keep the new layout / go back |
+
+These are the defaults. Change or remove them in the window, tab "Shortcuts".
 
 | Command | What it does |
 | --- | --- |
@@ -96,8 +102,9 @@ without them asks for confirmation at every switch, and two monitors of the same
   before you send it.
 - Security problems: see [SECURITY.md](SECURITY.md).
 
-To remove Screenry: untick "Start with Windows", choose "Quit", then delete its folder, `%APPDATA%\Screenry` and
-`%LOCALAPPDATA%\Screenry`.
+To remove Screenry: an installed copy is removed in Windows, "Installed apps". For the portable file, untick "Start
+with Windows", choose "Quit" and delete the file. Profiles stay in `%APPDATA%\Screenry` and the log in
+`%LOCALAPPDATA%\Screenry`; delete them by hand if you do not want them.
 
 ## Build it yourself
 

@@ -22,6 +22,10 @@ pub enum Icon {
     Sliders,
     Check,
     Monitor,
+    /// A cup, for "buy me a coffee".
+    Coffee,
+    /// The cat of GitHub, in outline.
+    Github,
 }
 
 /// One stroke of an icon, on a 24 x 24 grid.
@@ -69,6 +73,43 @@ fn strokes(icon: Icon) -> &'static [Stroke] {
             const { circle(9.0, 17.0, 3.0) },
         ],
         Icon::Check => &[Line(&[(5.0, 12.5), (10.0, 17.0), (19.0, 7.0)])],
+        Icon::Coffee => &[
+            Line(&[
+                (4.0, 9.0),
+                (4.0, 17.0),
+                (6.5, 20.0),
+                (13.5, 20.0),
+                (16.0, 17.0),
+                (16.0, 9.0),
+                (4.0, 9.0),
+            ]),
+            Arc(16.0, 13.0, 3.5, -90.0, 90.0),
+            Line(&[(8.0, 3.0), (8.0, 6.0)]),
+            Line(&[(12.0, 3.0), (12.0, 6.0)]),
+        ],
+        Icon::Github => &[
+            // Ears and head, then the neck and the tail.
+            Line(&[
+                (9.0, 18.5),
+                (6.0, 17.0),
+                (4.0, 13.5),
+                (4.0, 10.0),
+                (5.5, 7.5),
+                (5.0, 4.0),
+                (8.5, 5.0),
+                (12.0, 4.5),
+                (15.5, 5.0),
+                (19.0, 4.0),
+                (18.5, 7.5),
+                (20.0, 10.0),
+                (20.0, 13.5),
+                (18.0, 17.0),
+                (15.0, 18.5),
+            ]),
+            Line(&[(9.0, 22.0), (9.0, 17.5)]),
+            Line(&[(15.0, 22.0), (15.0, 17.5)]),
+            Line(&[(9.0, 20.0), (6.0, 20.0), (4.0, 17.5)]),
+        ],
         Icon::Monitor => &[
             Box(3.0, 4.0, 21.0, 16.0, 2.0),
             Line(&[(12.0, 16.0), (12.0, 20.0)]),
@@ -269,7 +310,9 @@ mod tests {
     #[test]
     fn every_icon_draws_and_shapes_may_leave_the_buffer() {
         use Icon::*;
-        for icon in [Plus, Info, Restore, Power, Sliders, Check, Monitor] {
+        for icon in [
+            Plus, Info, Restore, Power, Sliders, Check, Monitor, Coffee, Github,
+        ] {
             let mut pixels = vec![0; 48 * 48];
             let mut canvas = Canvas::new(&mut pixels, 48, 48).unwrap();
             canvas.icon(icon, Area::new(0.0, 0.0, 48.0, 48.0), 0xFFFFFF);

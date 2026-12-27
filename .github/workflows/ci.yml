@@ -32,7 +32,11 @@ jobs:
       - name: Build release
         run: cargo build --release --locked
 
-      - name: Pack the portable file
+      - name: Inno Setup, when the image has none
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Pack the portable file and the installer
         shell: pwsh
         run: ./tools/Package.ps1
 
@@ -41,7 +45,7 @@ jobs:
         shell: bash
         run: echo "name=screenry-$(tr -d '[:space:]' < version.txt)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload the portable file
+      - name: Upload the release files
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build.outputs.name }}

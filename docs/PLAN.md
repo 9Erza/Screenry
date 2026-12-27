@@ -104,7 +104,7 @@ One stage = one session = one test on the owner's PC. A stage starts only when t
 | 0 | Repository, build, CI, read-only `screenry --displays` | The list matches Windows settings, also with one monitor turned off |
 | 1 | A usable program: profiles, matching, safe switch, emergency restore, fake monitors; tray, shortcuts, countdown | Every forced failure ends in the previous layout; 10 switches in a row on the owner's PC end in the identical layout; a switch interrupted by killing the program is undone at the next start |
 | 2 | Autostart, import and export, settings window, Slint measurement | Daily use without the command line; UI decision made |
-| 3 | Release 0.1: docs, portable file, diagnostic report | 50 switches in a row without an error; works for at least 5 testers with other hardware |
+| 3 | Release 0.1: docs, installer and portable .exe (Inno Setup 6 builds the installer), diagnostic report | 50 switches in a row without an error; works for at least 5 testers with other hardware |
 | 4 | Release 1.0: rules, command line, "run with profile", Microsoft Store, winget | No open bug that leaves a user without a picture |
 | Later | HDR and brightness, experimental audio, macOS, Linux (KDE Plasma first) | |
 
@@ -123,3 +123,7 @@ One stage = one session = one test on the owner's PC. A stage starts only when t
 Screenry is written from scratch from public system documentation. Do not open, copy or adapt the source code,
 interface or graphics of other monitor switching programs, such as MonitorSwitcher, Monitor Profile Switcher or
 DisplayMagician. Code from the owner's own Affix may be reused.
+
+## Later (owner, 2026-12-27), not scheduled
+Sound devices per profile: an optional playback and recording device switched with a profile, and profiles that change
+only sound and leave the monitors alone. Needs a design first (no public Windows API sets the default device).

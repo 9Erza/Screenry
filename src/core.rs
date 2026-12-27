@@ -10,4 +10,5 @@ pub mod fake;
 pub mod matching;
 pub mod profile;
 pub mod settings;
+pub mod shortcut;
 pub mod switch;

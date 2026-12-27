@@ -24,6 +24,9 @@ pub struct Profile {
     /// The user has seen this layout working and kept it.
     #[serde(default)]
     pub confirmed: bool,
+    /// As text; none written = not chosen yet, empty = no shortcut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<String>,
     /// Every monitor that was connected, also the ones turned off.
     #[serde(default, rename = "monitor")]
     pub monitors: Vec<Saved>,
@@ -59,6 +62,7 @@ impl Profile {
             version: VERSION,
             name: name.to_owned(),
             confirmed: false,
+            shortcut: None,
             monitors: monitors
                 .iter()
                 .map(|m| Saved {
@@ -273,6 +277,7 @@ impl Store {
     pub fn export(&self, entry: &Entry, file: &Path, serials: bool) -> io::Result<()> {
         let mut profile = entry.profile.clone();
         profile.confirmed = false;
+        profile.shortcut = None;
         if !serials {
             profile = profile.without_serials();
         }
@@ -298,8 +303,35 @@ impl Store {
             .find(|name| list.find(name).is_none())
             .unwrap_or(name);
         profile.confirmed = false;
+        profile.shortcut = None;
         self.add(&profile).map_err(failed)?;
         Ok(profile.name)
+    }
+
+    /// Every profile that never had a shortcut gets the first free
+    /// Ctrl+Alt+digit. `taken`: the shortcuts of other functions.
+    pub fn give_shortcuts(&self, taken: &[&str]) {
+        let list = self.list();
+        let mut taken: Vec<String> = taken.iter().map(|&t| t.to_owned()).collect();
+        let set = list
+            .profiles
+            .iter()
+            .filter_map(|e| e.profile.shortcut.clone());
+        taken.extend(set);
+        for entry in &list.profiles {
+            if entry.profile.shortcut.is_some() {
+                continue;
+            }
+            let free = (1..=9)
+                .map(|n| format!("Ctrl+Alt+{n}"))
+                .find(|s| !taken.contains(s))
+                .unwrap_or_default();
+            taken.push(free.clone());
+            let mut profile = entry.profile.clone();
+            profile.shortcut = Some(free);
+            // Not written: it is tried again at the next look.
+            let _ = write(&entry.file, &profile);
+        }
     }
 
     /// Marks the profile as seen working, unless its file has another layout
@@ -522,6 +554,25 @@ pub mod tests {
         let added = from.list().find("dom (2)").unwrap().profile.clone();
         assert!(!added.confirmed);
         assert_eq!(added.monitors, profile.monitors);
+    }
+
+    #[test]
+    fn profiles_get_different_shortcuts_and_keep_them() {
+        let store = store("shortcuts");
+        for name in ["a", "b", "c"] {
+            store.add(&sample(name)).unwrap();
+        }
+        let mut own = store.list().profiles[1].clone();
+        own.profile.shortcut = Some("Ctrl+Alt+1".into());
+        store.replace(&own.file, &own.profile).unwrap();
+        store.give_shortcuts(&["Ctrl+Alt+2"]);
+        let got: Vec<_> = store
+            .list()
+            .profiles
+            .into_iter()
+            .filter_map(|e| e.profile.shortcut)
+            .collect();
+        assert_eq!(got, ["Ctrl+Alt+3", "Ctrl+Alt+1", "Ctrl+Alt+4"]);
     }
 
     #[test]

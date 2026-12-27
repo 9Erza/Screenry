@@ -28,6 +28,9 @@ All notable changes to Screenry are documented here. The format follows
 - A left click on the tray icon opens a small window (a right click the menu): arrange the screens by dragging, choose
   the main one, turn screens on or off, set resolution and refresh rate.
 - "Turn off all monitors" (they wake with the mouse or a key) and an optional Ctrl+Alt+Shift+0 for it.
+- Your own shortcuts for every profile and for turning all screens on or off (tab "Shortcuts"), never two the same.
+- Hold Shift while dragging a screen: edges, corners and middles line up. Screens turned off are shown crossed out.
+- Links to the author's GitHub and Buy Me a Coffee in the window.
 - A choice of language: that of Windows, English or Polish.
 - One soft light look for the windows and the menu; in high contrast the colours of Windows.
-- Portable zip with the program, the license and the documents. Nothing to install.
+- Two downloads: an installer (current user, no administrator rights) and a portable single `.exe`.

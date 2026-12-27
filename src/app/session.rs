@@ -177,9 +177,25 @@ impl Session {
         saved.map_err(|e| self.message(&Error::File(e)))
     }
 
+    /// Gives new profiles their shortcuts.
+    pub fn give_shortcuts(&self) {
+        let settings = self.settings();
+        let taken = [settings.all_on(), settings.all_off()];
+        self.switcher.store().give_shortcuts(&taken);
+    }
+
+    /// An empty text takes the shortcut away.
+    pub fn set_shortcut(&self, entry: &Entry, shortcut: &str) -> Result<(), String> {
+        let mut profile = entry.profile.clone();
+        profile.shortcut = Some(shortcut.to_owned());
+        let saved = self.switcher.store().replace(&entry.file, &profile);
+        saved.map_err(|e| self.message(&Error::File(e)))
+    }
+
     /// The current layout under the same name; it has to be confirmed again.
     pub fn update(&mut self, entry: &Entry) -> Result<(), String> {
-        let profile = self.capture(&entry.profile.name)?;
+        let mut profile = self.capture(&entry.profile.name)?;
+        profile.shortcut.clone_from(&entry.profile.shortcut);
         let saved = self.switcher.store().replace(&entry.file, &profile);
         saved.map_err(|e| self.message(&Error::File(e)))
     }

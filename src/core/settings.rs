@@ -10,8 +10,22 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// "en", "pl" or empty: the language of Windows.
     pub language: String,
-    /// Ctrl+Alt+Shift+0 turns every monitor off. Off until the user asks.
+    /// The shortcut that turns every monitor off works. Off until the user
+    /// asks.
     pub sleep_shortcut: bool,
+    /// Shortcuts as text; none written = the default, empty = no shortcut.
+    pub all_on: Option<String>,
+    pub all_off: Option<String>,
+}
+
+impl Settings {
+    pub fn all_on(&self) -> &str {
+        self.all_on.as_deref().unwrap_or("Ctrl+Alt+0")
+    }
+
+    pub fn all_off(&self) -> &str {
+        self.all_off.as_deref().unwrap_or("Ctrl+Alt+Shift+0")
+    }
 }
 
 impl Settings {

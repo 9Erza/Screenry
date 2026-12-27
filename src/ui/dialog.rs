@@ -25,7 +25,9 @@ use windows::Win32::UI::Controls::{
 };
 use windows::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetFocus, ReleaseCapture, SetCapture, SetFocus, VK_ESCAPE, VK_RETURN,
+    EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus,
+    VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_LWIN, VK_MENU, VK_RETURN, VK_RWIN, VK_SHIFT, VK_SPACE,
+    VK_TAB,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -42,7 +44,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_ACTIVATE, WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT,
     WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NOTIFY, WM_NULL, WM_SETFONT, WM_SETTINGCHANGE,
-    WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT,
+    WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT,
     WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::{BOOL, PCWSTR, w};
@@ -50,6 +52,7 @@ use windows::core::{BOOL, PCWSTR, w};
 use super::draw::{Area, Canvas, Icon};
 use super::look::{Look, buffered, pixel, text};
 use super::{ICON_RESOURCE, theme, wide};
+use crate::core::shortcut::Shortcut;
 
 const CLASS: PCWSTR = w!("9Erza.Screenry.Dialog");
 
@@ -70,6 +73,9 @@ const LINES: i32 = 100;
 const LINKS: i32 = 200;
 /// Above `LINKS`: Enter presses the button with the focus.
 const LIST: i32 = 61;
+const LAST_LIST: i32 = 69;
+const CORNER: i32 = 250;
+const CARDS: i32 = 900;
 const TABS: i32 = 400;
 const BUTTONS: i32 = 500;
 const CHECKS: i32 = 600;
@@ -108,6 +114,10 @@ pub struct Spec {
     pub pages: Vec<Page>,
     /// The tab a `panel` starts on.
     pub page: usize,
+    /// Small picture links next to the tabs: picture, name, address.
+    pub corner: Vec<(Icon, String, &'static str)>,
+    /// The field takes a keyboard shortcut instead of text.
+    pub capture: bool,
 }
 
 #[derive(Clone)]
@@ -129,6 +139,8 @@ pub enum Widget {
     /// The list. A double click or Enter presses the first button of its page.
     List,
     Note(String),
+    /// Text in a box of its own, to be noticed.
+    Card(String),
 }
 
 /// One monitor on the map, in desktop pixels.
@@ -137,18 +149,23 @@ pub struct Screen {
     pub area: (i32, i32, i32, i32),
     pub label: String,
     pub chosen: bool,
+    /// Turned off: drawn crossed out, next to the others.
+    pub off: bool,
 }
 
 /// What a `panel` shows now.
 #[derive(Default)]
 pub struct State {
-    pub rows: Vec<String>,
+    /// One per list, in the order of the pages.
+    pub rows: Vec<Vec<String>>,
     pub checks: Vec<bool>,
     /// The choices and the chosen one.
     pub combos: Vec<(Vec<String>, usize)>,
     /// Buttons that cannot be pressed now.
     pub disabled: Vec<usize>,
     pub screens: Vec<Screen>,
+    /// Where the dragged screen would land.
+    pub ghost: Option<(i32, i32, i32, i32)>,
 }
 
 /// What the user did in a `panel`.
@@ -159,8 +176,16 @@ pub enum Press {
     /// The box was clicked.
     Check(usize),
     Combo(usize, usize),
-    /// A screen of the map was clicked, or dragged by these desktop pixels.
-    Screen(usize, i32, i32),
+    /// A screen of the map was clicked (`by` zero), or is dragged by these
+    /// desktop pixels; `magnet`: Shift is held; `done`: the button is up.
+    Drag {
+        screen: usize,
+        by: (i32, i32),
+        magnet: bool,
+        done: bool,
+    },
+    /// The window is the active one again: something may have changed.
+    Reload,
 }
 
 /// The screen, and where the mouse went down and is now.
@@ -183,6 +208,10 @@ struct Window {
     screens: RefCell<Vec<Screen>>,
     /// The screen being dragged, where the mouse went down and is now.
     drag: Cell<Option<Drag>>,
+    ghost: Cell<Option<(i32, i32, i32, i32)>>,
+    cards: RefCell<Vec<RECT>>,
+    /// What the controls show, to touch only what changes.
+    filled: RefCell<State>,
 }
 
 /// A window on the screen; dropping it closes the window.
@@ -231,13 +260,15 @@ pub fn show(spec: Spec, mut accept: impl FnMut(&str) -> Result<(), String>) -> b
             answer.set(Some(false));
         }
         match answer.get() {
-            Some(true) if window.spec.field.is_some() => match accept(&window.typed()) {
-                Ok(()) => return true,
-                Err(problem) => {
-                    answer.set(None);
-                    window.refuse(problem);
+            Some(true) if window.spec.field.is_some() || window.spec.capture => {
+                match accept(&window.typed()) {
+                    Ok(()) => return true,
+                    Err(problem) => {
+                        answer.set(None);
+                        window.refuse(problem);
+                    }
                 }
-            },
+            }
             Some(answer) => return answer,
             None => {}
         }
@@ -266,9 +297,15 @@ pub fn panel(spec: Spec, mut content: impl FnMut() -> State, mut act: impl FnMut
         };
         if let Some(press) = press {
             // One thing at a time: nothing here while `act` asks something.
-            window.enable(false);
+            // Not for the map: disabling would drop the mouse.
+            let asks = matches!(press, Press::Button(..) | Press::Check(_));
+            if asks {
+                window.enable(false);
+            }
             act(press);
-            window.enable(true);
+            if asks {
+                window.enable(true);
+            }
             // Choosing on the map must not take the focus of the keyboard away.
             if matches!(press, Press::Button(..)) {
                 window.to_front();
@@ -483,6 +520,9 @@ impl Window {
             page: Cell::new(start),
             screens: RefCell::default(),
             drag: Cell::default(),
+            ghost: Cell::default(),
+            cards: RefCell::default(),
+            filled: RefCell::default(),
         });
         window.create_controls(instance)?;
         WINDOWS.with(|w| w.borrow_mut().push(Rc::clone(&window)));
@@ -511,7 +551,10 @@ impl Window {
         for (id, (_, line)) in (LINES..).zip(&spec.lines) {
             controls.push((w!("STATIC"), id, line, text));
         }
-        if spec.field.is_some() {
+        if spec.capture {
+            controls.push((w!("STATIC"), EDIT, "", text));
+            controls.push((w!("STATIC"), ERROR, "", text));
+        } else if spec.field.is_some() {
             let style = tab | WINDOW_STYLE(ES_AUTOHSCROLL as u32);
             controls.push((w!("EDIT"), EDIT, "", style));
             controls.push((w!("STATIC"), ERROR, "", text));
@@ -521,6 +564,10 @@ impl Window {
         }
         let (mut button, mut check, mut combo) = (BUTTONS, CHECKS, COMBOS);
         let mut notes = LABELS + 50;
+        let (mut lists, mut cards) = (LIST, CARDS);
+        for (id, (_, label, _)) in (CORNER..).zip(&spec.corner) {
+            controls.push((w!("BUTTON"), id, label, tab));
+        }
         for (page, content) in spec.pages.iter().enumerate() {
             controls.push((w!("BUTTON"), TABS + page as i32, &content.tab, tab));
             for widget in &content.widgets {
@@ -549,11 +596,16 @@ impl Window {
                         let style =
                             LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT;
                         let style = tab | WS_VSCROLL | WINDOW_STYLE(style as u32);
-                        controls.push((w!("LISTBOX"), LIST, "", style));
+                        controls.push((w!("LISTBOX"), lists, "", style));
+                        lists += 1;
                     }
                     Widget::Note(note) => {
                         controls.push((w!("STATIC"), notes, note, text));
                         notes += 1;
+                    }
+                    Widget::Card(card) => {
+                        controls.push((w!("STATIC"), cards, card, text));
+                        cards += 1;
                     }
                 }
             }
@@ -639,7 +691,7 @@ impl Window {
             place(id, font, (MARGIN, y, inner, height));
             y += height + gap;
         }
-        if self.spec.field.is_some() {
+        if self.spec.field.is_some() || self.spec.capture {
             y += 4;
             self.frame.set(RECT {
                 left: look.px(MARGIN),
@@ -710,7 +762,19 @@ impl Window {
             place(id, font, (x, y, width, BUTTON));
             x += width + 2;
         }
+        let mut x = WIDTH - MARGIN + 3;
+        for (id, _) in (CORNER..)
+            .zip(&self.spec.corner)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
+            x -= BUTTON;
+            place(id, font, (x, y, BUTTON, BUTTON));
+        }
         y += BUTTON + 12;
+        let (mut lists, mut cards) = (LIST, CARDS);
+        self.cards.borrow_mut().clear();
         let (mut button, mut check, mut combo) = (BUTTONS, CHECKS, COMBOS);
         let mut bottom = y;
         let mut notes = LABELS + 50;
@@ -778,13 +842,29 @@ impl Window {
                                 bottom: look.px(at + ROWS * ROW + 8),
                             });
                         }
-                        put(LIST, font, (MARGIN + 4, at + 4, inner - 8, ROWS * ROW));
-                        if let Some(control) = self.control(LIST) {
+                        put(lists, font, (MARGIN + 4, at + 4, inner - 8, ROWS * ROW));
+                        if let Some(control) = self.control(lists) {
                             let height = LPARAM(look.px(ROW) as isize);
                             // SAFETY: no pointers.
                             unsafe { SendMessageW(control, LB_SETITEMHEIGHT, None, Some(height)) };
                         }
+                        lists += 1;
                         at += ROWS * ROW + 16;
+                    }
+                    Widget::Card(card) => {
+                        let height =
+                            look.wrapped_height(self.handle, card, inner - 24, look.fonts.normal);
+                        put(cards, font, (MARGIN + 12, at + 10, inner - 24, height));
+                        if shown {
+                            self.cards.borrow_mut().push(RECT {
+                                left: look.px(MARGIN),
+                                top: look.px(at),
+                                right: look.px(WIDTH - MARGIN),
+                                bottom: look.px(at + height + 20),
+                            });
+                        }
+                        cards += 1;
+                        at += height + 28;
                     }
                     Widget::Note(note) => {
                         let height =
@@ -804,6 +884,17 @@ impl Window {
     fn widgets(&self) -> &[Widget] {
         let page = self.spec.pages.get(self.page.get());
         page.map_or(&[], |p| &p.widgets)
+    }
+
+    /// The list of the current page.
+    fn list(&self) -> Option<i32> {
+        let before = self.spec.pages.iter().take(self.page.get());
+        let count = before
+            .flat_map(|p| &p.widgets)
+            .filter(|w| matches!(w, Widget::List))
+            .count();
+        let here = self.widgets().iter().any(|w| matches!(w, Widget::List));
+        here.then(|| LIST + count as i32)
     }
 
     /// The first button of the current page, for Enter on the list.
@@ -839,22 +930,25 @@ impl Window {
         Some((scale, x, y))
     }
 
+    /// Where a rectangle of the desktop is on the map.
+    fn on_map(&self, (x, y, w, h): (i32, i32, i32, i32)) -> Option<Area> {
+        let (scale, left, top) = self.map_scale()?;
+        let (l, t) = (left + x as f32 * scale, top + y as f32 * scale);
+        Some(Area::new(l, t, l + w as f32 * scale, t + h as f32 * scale))
+    }
+
     /// Where each screen is drawn, the dragged one under the mouse.
     fn map_areas(&self) -> Vec<Area> {
-        let Some((scale, x, y)) = self.map_scale() else {
-            return Vec::new();
-        };
         let screens = self.screens.borrow();
         let area = |(n, s): (usize, &Screen)| {
-            let (mut left, mut top) = (x + s.area.0 as f32 * scale, y + s.area.1 as f32 * scale);
-            if let Some((_, from, now)) = self.drag.get().filter(|d| d.0 == n) {
-                left += (now.0 - from.0) as f32;
-                top += (now.1 - from.1) as f32;
+            let mut area = self.on_map(s.area)?;
+            if let Some((_, from, now)) = self.drag.get().filter(|d| d.0 == n && !s.off) {
+                let (x, y) = ((now.0 - from.0) as f32, (now.1 - from.1) as f32);
+                area = Area::new(area.left + x, area.top + y, area.right + x, area.bottom + y);
             }
-            let (w, h) = (s.area.2 as f32 * scale, s.area.3 as f32 * scale);
-            Area::new(left, top, left + w, top + h)
+            Some(area)
         };
-        screens.iter().enumerate().map(area).collect()
+        screens.iter().enumerate().filter_map(area).collect()
     }
 
     fn has_map(&self) -> bool {
@@ -880,32 +974,51 @@ impl Window {
                     .rposition(|a| x >= a.left && x < a.right && y >= a.top && y < a.bottom);
                 if let Some(n) = hit {
                     self.drag.set(Some((n, at, at)));
+                    // Marked at once, before the app hears of it.
+                    for (i, screen) in self.screens.borrow_mut().iter_mut().enumerate() {
+                        screen.chosen = i == n;
+                    }
+                    self.redraw();
                     // SAFETY: our own window.
                     unsafe { SetCapture(self.handle) };
                 }
             }
             (WM_MOUSEMOVE, Some((n, from, _))) => {
                 self.drag.set(Some((n, from, at)));
+                self.report_drag(n, from, at, false);
                 self.redraw();
             }
             (WM_LBUTTONUP, Some((n, from, _))) => {
                 self.drag.set(None);
+                self.ghost.set(None);
                 // SAFETY: no pointers.
                 let _ = unsafe { ReleaseCapture() };
-                if let Some((scale, ..)) = self.map_scale() {
-                    let desktop = |d: i32| (d as f32 / scale) as i32;
-                    let (mut dx, mut dy) = (at.0 - from.0, at.1 - from.1);
-                    // A shaky click is not a move.
-                    if dx.abs() + dy.abs() < 4 {
-                        (dx, dy) = (0, 0);
-                    }
-                    let press = Press::Screen(n, desktop(dx), desktop(dy));
-                    self.dropped.set(Some(press));
-                    self.signal(0);
-                }
+                self.report_drag(n, from, at, true);
+                self.redraw();
             }
             _ => {}
         }
+    }
+
+    fn report_drag(&self, screen: usize, from: (i32, i32), at: (i32, i32), done: bool) {
+        let Some((scale, ..)) = self.map_scale() else {
+            return;
+        };
+        let (mut dx, mut dy) = (at.0 - from.0, at.1 - from.1);
+        // A shaky click is not a move.
+        if dx.abs() + dy.abs() < 4 {
+            (dx, dy) = (0, 0);
+        }
+        let desktop = |d: i32| (d as f32 / scale) as i32;
+        // SAFETY: no pointers.
+        let magnet = unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0;
+        self.dropped.set(Some(Press::Drag {
+            screen,
+            by: (desktop(dx), desktop(dy)),
+            magnet,
+            done,
+        }));
+        self.signal(0);
     }
 
     /// After a change of scaling, theme or content, at the same corner.
@@ -961,23 +1074,30 @@ impl Window {
         self.focus(EDIT);
     }
 
-    /// Puts the state into a `panel`, keeping the chosen row.
+    /// Puts the state into a `panel`, keeping the chosen rows.
     fn fill(&self, state: State) {
-        let chosen = self.row().unwrap_or(0);
+        let old = self.filled.take();
         let add = |control, message, row: &str| {
             let row = wide(row);
             let text = LPARAM(row.as_ptr() as isize);
             // SAFETY: our own control; the string lives during the call.
             unsafe { SendMessageW(control, message, None, Some(text)) };
         };
-        if let Some(list) = self.control(LIST) {
+        for (n, (id, rows)) in (LIST..).zip(&state.rows).enumerate() {
+            let Some(list) = self.control(id) else {
+                continue;
+            };
+            if old.rows.get(n) == Some(rows) {
+                continue;
+            }
+            let chosen = self.row_of(id).unwrap_or(0);
             // SAFETY: our own control.
             unsafe { SendMessageW(list, LB_RESETCONTENT, None, None) };
-            for row in &state.rows {
+            for row in rows {
                 add(list, LB_ADDSTRING, row);
             }
-            if !state.rows.is_empty() {
-                let chosen = WPARAM(chosen.min(state.rows.len() - 1));
+            if !rows.is_empty() {
+                let chosen = WPARAM(chosen.min(rows.len() - 1));
                 // SAFETY: no pointers.
                 unsafe { SendMessageW(list, LB_SETCURSEL, Some(chosen), None) };
             }
@@ -987,15 +1107,19 @@ impl Window {
                 continue;
             };
             let value = WPARAM(usize::from(*checked));
-            // SAFETY: our own control.
+            // SAFETY: our own control. A click has flipped it already.
             unsafe { SendMessageW(check, BM_SETCHECK, Some(value), None) };
             // SAFETY: our own control.
             let _ = unsafe { InvalidateRect(Some(check), None, true) };
         }
-        for (id, (choices, chosen)) in (COMBOS..).zip(&state.combos) {
+        for (n, (id, combo_state)) in (COMBOS..).zip(&state.combos).enumerate() {
             let Some(combo) = self.control(id) else {
                 continue;
             };
+            if old.combos.get(n) == Some(combo_state) {
+                continue;
+            }
+            let (choices, chosen) = combo_state;
             // SAFETY: our own control.
             unsafe { SendMessageW(combo, CB_RESETCONTENT, None, None) };
             for choice in choices {
@@ -1013,25 +1137,36 @@ impl Window {
             };
             let on = !state.disabled.contains(&(n as usize));
             // SAFETY: our own control.
-            let _ = unsafe { EnableWindow(button, on) };
+            if unsafe { IsWindowEnabled(button) }.as_bool() != on {
+                // SAFETY: our own control.
+                let _ = unsafe { EnableWindow(button, on) };
+            }
         }
-        if *self.screens.borrow() != state.screens {
-            *self.screens.borrow_mut() = state.screens;
+        if *self.screens.borrow() != state.screens || self.ghost.get() != state.ghost {
+            self.screens.borrow_mut().clone_from(&state.screens);
+            self.ghost.set(state.ghost);
             self.redraw();
         }
+        *self.filled.borrow_mut() = state;
     }
 
     /// The chosen row of the list.
     fn row(&self) -> Option<usize> {
+        self.row_of(self.list()?)
+    }
+
+    fn row_of(&self, list: i32) -> Option<usize> {
         // SAFETY: our own control, no pointers.
-        let row = unsafe { SendMessageW(self.control(LIST)?, LB_GETCURSEL, None, None) };
+        let row = unsafe { SendMessageW(self.control(list)?, LB_GETCURSEL, None, None) };
         usize::try_from(row.0).ok()
     }
 
     fn meaning(&self, id: i32) -> Option<Press> {
         let number = |base: i32| usize::try_from(id - base).ok();
         match id {
-            COMBOS.. => {
+            RELOAD => Some(Press::Reload),
+            CARDS.. => None,
+            COMBOS..LABELS => {
                 // SAFETY: our own control, no pointers.
                 let chosen = unsafe { SendMessageW(self.control(id)?, CB_GETCURSEL, None, None) };
                 Some(Press::Combo(
@@ -1065,7 +1200,9 @@ impl Window {
     fn to_front(&self) {
         // SAFETY: our own window.
         let _ = unsafe { SetForegroundWindow(self.handle) };
-        self.focus(if self.spec.field.is_some() {
+        self.focus(if self.spec.capture {
+            YES
+        } else if self.spec.field.is_some() {
             EDIT
         } else if !self.spec.pages.is_empty() {
             TABS + self.page.get() as i32
@@ -1090,8 +1227,12 @@ impl Window {
             }
             BUTTONS..LABELS => self.signal(id),
             _ => {
-                let link = usize::try_from(id - LINKS);
-                if let Some((_, url)) = link.ok().and_then(|n| self.spec.links.get(n)) {
+                let at = |base| usize::try_from(id - base).ok();
+                let link = at(LINKS).and_then(|n| self.spec.links.get(n)).map(|l| l.1);
+                let corner = at(CORNER)
+                    .and_then(|n| self.spec.corner.get(n))
+                    .map(|c| c.2);
+                if let Some(url) = corner.or(link) {
                     let url = wide(url);
                     // SAFETY: constant strings; `url` is one of ours and lives
                     // during the call.
@@ -1126,7 +1267,13 @@ impl Window {
         // SAFETY: `all` is writable.
         let _ = unsafe { GetClientRect(self.handle, &mut all) };
         let c = &look.palette;
+        let ghost = match self.has_map() {
+            true => self.ghost.get().and_then(|g| self.on_map(g)),
+            false => None,
+        };
+        let cards = self.cards.borrow();
         let framed = self.spec.field.is_some()
+            || self.spec.capture
             || self
                 .widgets()
                 .iter()
@@ -1146,11 +1293,33 @@ impl Window {
                 canvas.fill(box_, radius, pixel(c.surface));
                 canvas.outline(box_, radius, line, pixel(c.strong));
             }
+            for card in cards.iter() {
+                let [l, t, r, b] = [card.left, card.top, card.right, card.bottom].map(|v| v as f32);
+                let (box_, radius) = (Area::new(l, t, r, b), look.px(6) as f32);
+                canvas.fill(box_, radius, pixel(c.surface));
+                canvas.outline(box_, radius, line * 2.0, pixel(c.accent));
+            }
             for (area, screen) in areas.iter().zip(screens.iter()) {
                 let (body, radius) = (area.inset(line), look.px(5) as f32);
-                let fill = if screen.chosen { c.accent } else { c.raised };
-                canvas.fill(body, radius, pixel(fill));
-                canvas.outline(body, radius, line, pixel(c.strong));
+                if screen.off {
+                    let edge = if screen.chosen { c.accent } else { c.strong };
+                    canvas.outline(body, radius, line * 2.0, pixel(edge));
+                    let cross = body.inset(line * 6.0);
+                    let ends = [(cross.left, cross.bottom), (cross.right, cross.top)];
+                    canvas.line(&ends, line * 2.0, pixel(c.faint));
+                } else {
+                    let fill = if screen.chosen { c.accent } else { c.raised };
+                    canvas.fill(body, radius, pixel(fill));
+                    canvas.outline(body, radius, line, pixel(c.strong));
+                }
+            }
+            if let Some(ghost) = ghost {
+                canvas.outline(
+                    ghost.inset(line),
+                    look.px(5) as f32,
+                    line * 2.0,
+                    pixel(c.text),
+                );
             }
             if c.contrast {
                 canvas.outline(whole, 0.0, line, pixel(c.strong));
@@ -1164,7 +1333,11 @@ impl Window {
                     right: area.right as i32,
                     bottom: area.bottom as i32,
                 };
-                let fore = if screen.chosen { c.on_accent } else { c.text };
+                let fore = match (screen.off, screen.chosen) {
+                    (true, _) => c.faint,
+                    (false, true) => c.on_accent,
+                    (false, false) => c.text,
+                };
                 let how = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
                 text(dc, &screen.label, rect, look.fonts.normal, fore, how);
             }
@@ -1181,7 +1354,7 @@ impl Window {
         let line = usize::try_from(id - LINES).ok();
         let tone = line.and_then(|n| self.spec.lines.get(n)).map(|l| l.0);
         let (color, behind, brush) = match (id, tone) {
-            (EDIT | LIST, _) => (c.text, c.surface, look.surface_brush),
+            (EDIT | LIST..=LAST_LIST | CARDS.., _) => (c.text, c.surface, look.surface_brush),
             (ERROR, _) => (c.danger, c.bg, look.bg_brush),
             (_, Some(Tone::Quiet)) => (c.dim, c.bg, look.bg_brush),
             _ => (c.text, c.bg, look.bg_brush),
@@ -1210,6 +1383,24 @@ impl Window {
         };
         if (CHECKS..COMBOS).contains(&id) {
             return self.draw_check(draw, &look, focus, &label_of(id));
+        }
+        let corner = usize::try_from(id - CORNER)
+            .ok()
+            .and_then(|n| self.spec.corner.get(n));
+        if let Some((icon, ..)) = corner {
+            let px = |v: i32| look.px(v) as f32;
+            let shapes = |canvas: &mut Canvas, all: Area| {
+                canvas.clear(pixel(c.bg));
+                let body = all.inset(px(3));
+                if hot {
+                    canvas.fill(body, px(6), pixel(c.raised));
+                }
+                canvas.icon(*icon, body.inset(px(5)), pixel(c.dim));
+                if focus {
+                    canvas.outline(all, px(9), px(2).max(1.0), pixel(c.text));
+                }
+            };
+            return buffered(draw.hdc, &draw.rc, shapes, |_, _| {});
         }
         let tab = (TABS..BUTTONS).contains(&id);
         let current = tab && id - TABS == self.page.get() as i32;
@@ -1358,7 +1549,10 @@ impl Window {
             WM_COMMAND if (w.0 >> 16) as u32 == BN_CLICKED && l.0 != 0 => {
                 self.press((w.0 & 0xFFFF) as i32);
             }
-            WM_COMMAND if (w.0 >> 16) as u32 == LBN_DBLCLK && (w.0 & 0xFFFF) as i32 == LIST => {
+            WM_COMMAND
+                if (w.0 >> 16) as u32 == LBN_DBLCLK
+                    && (LIST..=LAST_LIST).contains(&((w.0 & 0xFFFF) as i32)) =>
+            {
                 if let Some(button) = self.first_button() {
                     self.signal(button);
                 }
@@ -1369,7 +1563,7 @@ impl Window {
                 self.signal((w.0 & 0xFFFF) as i32);
             }
             WM_LBUTTONDOWN | WM_MOUSEMOVE | WM_LBUTTONUP => self.mouse(message, l),
-            WM_DRAWITEM if w.0 as i32 == LIST => {
+            WM_DRAWITEM if (LIST..=LAST_LIST).contains(&(w.0 as i32)) => {
                 // SAFETY: this message carries a pointer to this structure.
                 self.draw_row(unsafe { &*(l.0 as *const DRAWITEMSTRUCT) });
                 return Some(LRESULT(1));
@@ -1419,16 +1613,38 @@ impl Window {
         Some(LRESULT(0))
     }
 
+    /// The keys pressed, as the text of the field. False: a key that keeps its
+    /// meaning, so that the window can still be left with the keyboard.
+    fn capture(&self, key: u16) -> bool {
+        // SAFETY: no pointers.
+        let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(i32::from(k.0)) } < 0;
+        let (ctrl, alt, shift) = (held(VK_CONTROL), held(VK_MENU), held(VK_SHIFT));
+        let win = held(VK_LWIN) || held(VK_RWIN);
+        let plain = !(ctrl || alt || win);
+        if plain && [VK_ESCAPE.0, VK_RETURN.0, VK_TAB.0, VK_SPACE.0].contains(&key) {
+            return false;
+        }
+        let key = u8::try_from(key).unwrap_or(0);
+        if let Some(shortcut) = Shortcut::new(ctrl, alt, shift, win, key) {
+            self.write(EDIT, &shortcut.to_string());
+            self.write(ERROR, "");
+        }
+        true
+    }
+
     /// Enter and Esc. A key still held down from before never answers.
     fn key(&self, message: &MSG) -> bool {
         let repeated = message.lParam.0 & (1 << 30) != 0;
+        if self.spec.capture && self.capture(message.wParam.0 as u16) {
+            return true;
+        }
         match message.wParam.0 as u16 {
             k if k == VK_ESCAPE.0 => self.press(NO),
             k if k == VK_RETURN.0 && !repeated => {
                 // SAFETY: no pointers.
                 let id = unsafe { GetDlgCtrlID(GetFocus()) };
                 match id {
-                    LIST => {
+                    LIST..=LAST_LIST => {
                         if let Some(button) = self.first_button() {
                             self.signal(button);
                         }
@@ -1475,7 +1691,9 @@ pub fn handle_message(message: &MSG) -> bool {
             // SAFETY: no pointers.
             || unsafe { IsChild(window.handle, message.hwnd) }
                 .as_bool();
-        if ours && message.message == WM_KEYDOWN && window.key(message) {
+        let down = message.message == WM_KEYDOWN
+            || (message.message == WM_SYSKEYDOWN && window.spec.capture);
+        if ours && down && window.key(message) {
             return true;
         }
         // SAFETY: a message just received, for our own window: Tab and arrows.

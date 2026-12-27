@@ -45,7 +45,9 @@ z czarnym ekranem.
   i wyłączanie, rozdzielczość i odświeżanie. „Zastosuj” prosi o to samo 15-sekundowe potwierdzenie.
 - **Profile w oknie:** przełączanie, zmiana nazwy, aktualizacja, eksport, import i usuwanie.
 - **Wyłącz wszystkie monitory**, czyli usypianie; budzi je mysz albo klawisz. Skrót do tego jest wyłączony, dopóki go
-  nie zaznaczysz.
+  nie zaznaczysz w zakładce „Skróty”.
+- **Własne skróty** dla profili oraz włączania i wyłączania ekranów; dwie funkcje nigdy nie mają tego samego.
+- **Magnes:** przytrzymaj `Shift` przy przeciąganiu ekranu, aby wyrównać krawędzie, rogi i środki.
 - **Start razem z Windows**, włączany w oknie ustawień albo w menu w zasobniku.
 - **Eksport i import** profili, jako kopia zapasowa albo na inny komputer.
 - **Menu w zasobniku i skróty globalne**, „Cofnij ostatnie przełączenie” i skrót awaryjny, który włącza wszystkie ekrany.
@@ -55,24 +57,27 @@ z czarnym ekranem.
 
 ## Jak używać
 
-Potrzebujesz Windows 11. Nic nie trzeba instalować: Screenry to jeden plik i nie wymaga praw administratora.
+Potrzebujesz Windows 11. Prawa administratora nie są potrzebne. Do wyboru są dwa pliki:
 
-1. Do czasu pierwszego wydania użyj wersji testowej: zaloguj się na GitHubie, otwórz zielony przebieg
-   [CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobierz `screenry-…` z sekcji „Artifacts”.
-   W środku jest `screenry-…-windows-x64.zip` i jego suma kontrolna SHA-256.
-2. Rozpakuj go do folderu, w którym może zostać na stałe, na przykład `Dokumenty\Screenry`.
-3. Uruchom `screenry.exe`. Wersja nie jest podpisana, więc Windows może pokazać „System Windows ochronił ten komputer”:
-   wybierz „Więcej informacji”, a potem „Uruchom mimo to”.
+- `screenry-…-windows-x64-setup.exe`: instalator. Instaluje dla Twojego konta i dodaje pozycję w menu Start.
+- `screenry-…-windows-x64-portable.exe`: sam program, jeden plik. Połóż go tam, gdzie może zostać, i uruchom.
+
+Do czasu pierwszego wydania użyj wersji testowej: zaloguj się na GitHubie, otwórz zielony przebieg
+[CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobierz `screenry-…` z sekcji „Artifacts” (oba pliki
+z sumami kontrolnymi SHA-256). Wersja nie jest podpisana, więc Windows może pokazać „System Windows ochronił ten
+komputer”: wybierz „Więcej informacji”, a potem „Uruchom mimo to”.
 
 Screenry siedzi obok zegara (ikona może być schowana pod strzałką). Lewy przycisk otwiera okno, prawy menu. Ustaw
 ekrany w oknie albo w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu.
 
 | Skrót | Co robi |
 | --- | --- |
-| `Ctrl+Alt+1` do `Ctrl+Alt+9` | przełącza na profil, w kolejności z menu |
+| `Ctrl+Alt+1` do `Ctrl+Alt+9` | przełącza na profil (każdy nowy profil dostaje następny wolny) |
 | `Ctrl+Alt+0` | włącza wszystkie ekrany |
-| `Ctrl+Alt+Shift+0` | wyłącza wszystkie monitory (tylko po zaznaczeniu w ustawieniach) |
+| `Ctrl+Alt+Shift+0` | wyłącza wszystkie monitory (tylko gdy skrót jest aktywny) |
 | `Enter` / `Esc` podczas odliczania | zostawia nowy układ / przywraca poprzedni |
+
+To skróty domyślne. Zmienisz je albo usuniesz w oknie, w zakładce „Skróty”.
 
 | Polecenie | Co robi |
 | --- | --- |
@@ -98,8 +103,9 @@ stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numer�
   przeczytaj go przed wysłaniem. Raport jest po angielsku.
 - Problemy z bezpieczeństwem: zobacz [SECURITY.pl.md](SECURITY.pl.md).
 
-Aby usunąć Screenry: odznacz „Uruchamiaj razem z Windows”, wybierz „Zakończ”, a potem skasuj jego folder,
-`%APPDATA%\Screenry` i `%LOCALAPPDATA%\Screenry`.
+Aby usunąć Screenry: zainstalowaną wersję usuniesz w Windows, w „Zainstalowanych aplikacjach”. Przy pliku przenośnym
+odznacz „Uruchamiaj razem z Windows”, wybierz „Zakończ” i skasuj plik. Profile zostają w `%APPDATA%\Screenry`,
+a dziennik w `%LOCALAPPDATA%\Screenry`; skasuj je ręcznie, jeśli ich nie chcesz.
 
 ## Budowanie ze źródeł
 

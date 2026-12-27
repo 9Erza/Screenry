@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey,
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_LARGE_ICON, NIIF_USER, NIM_ADD,
@@ -49,6 +49,7 @@ use super::i18n::I18n;
 use super::keep_layout;
 use super::session::Session;
 use crate::core::profile::{Entry, MAX_NAME, file_stem};
+use crate::core::shortcut::Shortcut;
 use crate::core::switch::Step;
 use crate::ui::dialog::{self, Press, Spec, Tone};
 use crate::ui::draw::Icon;
@@ -80,8 +81,10 @@ const NOTHING: u16 = 8;
 const AUTOSTART: u16 = 9;
 const SETTINGS: u16 = 12;
 const SLEEP: u16 = 10;
-/// Shortcut IDs 0 to 9 are digits with Ctrl+Alt; this one has Shift too.
-const SLEEP_SHORTCUT: u16 = 10;
+/// Shortcut IDs: the two for every screen, then the profiles in list order.
+const KEY_ALL_ON: i32 = 0;
+const KEY_ALL_OFF: i32 = 1;
+const KEY_PROFILE: i32 = 100;
 /// The click that asked for it has to be over before the screens go off.
 const SLEEP_TIMER: usize = 2;
 /// Position in `Tray::shown_list` added.
@@ -93,6 +96,7 @@ const SOURCE_URL: &str = "https://github.com/9Erza/Screenry";
 const NOTICE_URL: &str = "https://github.com/9Erza/Screenry/blob/main/NOTICE.md";
 const AUTHOR_URL: &str = "https://erza.studio";
 const SUPPORT_URL: &str = "https://buymeacoffee.com/9erza";
+const GITHUB_URL: &str = "https://github.com/9Erza";
 
 struct Tray {
     i18n: I18n,
@@ -106,8 +110,9 @@ struct Tray {
     /// The profiles of the open menu, in its order.
     shown_list: RefCell<Vec<Entry>>,
     menu_at: Cell<POINT>,
-    /// Digits of the shortcuts that work now.
-    shortcuts: RefCell<Vec<u16>>,
+    /// The shortcuts that were asked for, and those that work now.
+    wanted: RefCell<Vec<(i32, Shortcut)>>,
+    shortcuts: RefCell<Vec<(i32, Shortcut)>>,
     /// The last problem the user was told about, not to repeat it.
     told: RefCell<String>,
     /// One window with a question at a time.
@@ -291,9 +296,11 @@ impl Tray {
         self.i18n.t(key).to_owned()
     }
 
-    fn shortcut(&self, digit: u16) -> String {
-        let key = digit.to_string();
-        self.i18n.t_args("tray.shortcut", &[("key", &key)])
+    /// The text of a working shortcut; empty when there is none.
+    fn shortcut(&self, id: i32) -> String {
+        let working = self.shortcuts.borrow();
+        let found = working.iter().find(|(i, _)| *i == id);
+        found.map_or_else(String::new, |(_, s)| s.to_string())
     }
 
     // --- the icon ---------------------------------------------------------
@@ -372,6 +379,7 @@ impl Tray {
     fn refresh(&self) -> (Vec<Entry>, Option<usize>) {
         let (list, active) = {
             let mut session = self.session.borrow_mut();
+            session.give_shortcuts();
             let list = session.list();
             let active = session.active(&list);
             (list, active)
@@ -396,13 +404,9 @@ impl Tray {
             let args = args.each_ref().map(|(k, v)| (*k, v.as_str()));
             problems.push(self.i18n.t_args("tray.broken_files", &args));
         }
-        let taken = self.register_shortcuts(list.profiles.len());
+        let taken = self.register_shortcuts(&list.profiles);
         if !taken.is_empty() {
-            let name = |d: &u16| match *d {
-                SLEEP_SHORTCUT => self.text("tray.sleep_shortcut"),
-                d => self.shortcut(d),
-            };
-            let keys: Vec<String> = taken.iter().map(name).collect();
+            let keys: Vec<String> = taken.iter().map(Shortcut::to_string).collect();
             let keys = keys.join(", ");
             problems.push(self.i18n.t_args("tray.shortcuts_taken", &[("keys", &keys)]));
         }
@@ -416,40 +420,57 @@ impl Tray {
         (list.profiles, active)
     }
 
-    /// Ctrl+Alt+0 and one digit per profile. Returns the digits another
-    /// program has.
-    fn register_shortcuts(&self, profiles: usize) -> Vec<u16> {
-        let mut wanted: Vec<u16> = (0..=profiles.min(9) as u16).collect();
-        if self.session.borrow().settings().sleep_shortcut {
-            wanted.push(SLEEP_SHORTCUT);
+    fn drop_shortcuts(&self) {
+        for (id, _) in self.shortcuts.borrow_mut().drain(..) {
+            // SAFETY: our own shortcut.
+            let _ = unsafe { UnregisterHotKey(Some(self.window), id) };
         }
-        let mut working = self.shortcuts.borrow_mut();
-        working.retain(|digit| {
-            let keep = wanted.contains(digit);
-            if !keep {
-                // SAFETY: our own shortcut.
-                let _ = unsafe { UnregisterHotKey(Some(self.window), i32::from(*digit)) };
+        self.wanted.borrow_mut().clear();
+    }
+
+    /// Registers what the user has chosen. Returns those another program has.
+    fn register_shortcuts(&self, profiles: &[Entry]) -> Vec<Shortcut> {
+        let settings = self.session.borrow().settings();
+        let off = match settings.sleep_shortcut {
+            true => settings.all_off(),
+            false => "",
+        };
+        let own = (KEY_PROFILE..).zip(profiles.iter().take(MOST));
+        let own = own.map(|(id, e)| (id, e.profile.shortcut.as_deref().unwrap_or("")));
+        let wanted: Vec<(i32, Shortcut)> = [(KEY_ALL_ON, settings.all_on()), (KEY_ALL_OFF, off)]
+            .into_iter()
+            .chain(own)
+            .filter_map(|(id, text)| Some((id, Shortcut::parse(text)?)))
+            .collect();
+        if *self.wanted.borrow() != wanted {
+            self.drop_shortcuts();
+            for &(id, s) in &wanted {
+                let mut modifiers = MOD_NOREPEAT;
+                for (held, flag) in [
+                    (s.ctrl, MOD_CONTROL),
+                    (s.alt, MOD_ALT),
+                    (s.shift, MOD_SHIFT),
+                    (s.win, MOD_WIN),
+                ] {
+                    if held {
+                        modifiers |= flag;
+                    }
+                }
+                let key = u32::from(s.key);
+                // SAFETY: our own window, no pointers.
+                if unsafe { RegisterHotKey(Some(self.window), id, modifiers, key) }.is_ok() {
+                    self.shortcuts.borrow_mut().push((id, s));
+                }
             }
-            keep
-        });
-        let mut taken = Vec::new();
-        for digit in wanted {
-            if working.contains(&digit) {
-                continue;
-            }
-            let mut key = u32::from(b'0') + u32::from(digit);
-            let mut modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-            if digit == SLEEP_SHORTCUT {
-                key = u32::from(b'0');
-                modifiers |= MOD_SHIFT;
-            }
-            // SAFETY: our own window, no pointers.
-            match unsafe { RegisterHotKey(Some(self.window), i32::from(digit), modifiers, key) } {
-                Ok(()) => working.push(digit),
-                Err(_) => taken.push(digit),
-            }
+            *self.wanted.borrow_mut() = wanted;
         }
-        taken
+        let working = self.shortcuts.borrow();
+        let wanted = self.wanted.borrow();
+        wanted
+            .iter()
+            .filter(|w| !working.contains(w))
+            .map(|w| w.1)
+            .collect()
     }
 
     // --- the menu ---------------------------------------------------------
@@ -475,16 +496,14 @@ impl Tray {
         undo.separated = true;
         items.push(undo);
         let mut all_on = self.item(ALL_ON, "tray.all_on", Some(Icon::Monitor), true);
-        if self.shortcuts.borrow().contains(&0) {
-            all_on.hint = self.shortcut(0);
-            all_on.spoken = format!("{} {}", all_on.text, all_on.hint);
+        let mut off = self.item(SLEEP, "tray.sleep", Some(Icon::Power), true);
+        for (item, id) in [(&mut all_on, KEY_ALL_ON), (&mut off, KEY_ALL_OFF)] {
+            item.hint = self.shortcut(id);
+            if !item.hint.is_empty() {
+                item.spoken = format!("{} {}", item.text, item.hint);
+            }
         }
         items.push(all_on);
-        let mut off = self.item(SLEEP, "tray.sleep", Some(Icon::Power), true);
-        if self.shortcuts.borrow().contains(&SLEEP_SHORTCUT) {
-            off.hint = self.text("tray.sleep_shortcut");
-            off.spoken = format!("{} {}", off.text, off.hint);
-        }
         items.push(off);
         let on = crate::platform::autostart();
         let tick = on.then_some(Icon::Check);
@@ -534,14 +553,9 @@ impl Tray {
         active: Option<usize>,
         enabled: bool,
     ) -> Vec<menu::Item> {
-        let shortcuts = self.shortcuts.borrow();
         let item = |(n, entry): (usize, &Entry)| {
             let name = entry.profile.name.clone();
-            let digit = n as u16 + 1;
-            let hint = match shortcuts.contains(&digit) {
-                true => self.shortcut(digit),
-                false => String::new(),
-            };
+            let hint = self.shortcut(KEY_PROFILE + n as i32);
             let on = active == Some(n);
             let said = match on {
                 true => self.i18n.t_args("profile.active", &[("name", &name)]),
@@ -810,17 +824,18 @@ impl Tray {
         }
     }
 
-    fn hotkey(&self, digit: usize) {
+    fn hotkey(&self, id: i32) {
         menu::close();
-        if digit == usize::from(SLEEP_SHORTCUT) {
+        if id == KEY_ALL_OFF {
             return self.sleep();
         }
-        if digit == 0 {
+        if id == KEY_ALL_ON {
             return self.all_on();
         }
         let entry = {
             let session = self.session.borrow();
-            session.list().profiles.into_iter().nth(digit - 1)
+            let n = usize::try_from(id - KEY_PROFILE).unwrap_or(usize::MAX);
+            session.list().profiles.into_iter().nth(n)
         };
         if let Some(entry) = entry {
             self.act(|session| session.switch(&entry));
@@ -834,7 +849,7 @@ impl Tray {
             // The tooltip comes back.
             WM_MENU if w.0 == menu::CLOSED => self.refresh_icon(),
             WM_MENU => self.chosen(w.0 as u16),
-            WM_HOTKEY => self.hotkey(w.0),
+            WM_HOTKEY => self.hotkey(w.0 as i32),
             WM_DISPLAYCHANGE => {
                 // SAFETY: our own window; starts again with every change.
                 unsafe { SetTimer(Some(self.window), DISPLAYS_TIMER, 500, None) };
@@ -984,6 +999,7 @@ pub fn run(i18n: I18n) -> u8 {
         tooltip: RefCell::default(),
         shown_list: RefCell::default(),
         menu_at: Cell::default(),
+        wanted: RefCell::default(),
         shortcuts: RefCell::default(),
         told: RefCell::default(),
         asking: Cell::new(false),
