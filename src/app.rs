@@ -4,6 +4,8 @@
 pub mod cli;
 #[cfg(windows)]
 mod commands;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod diagnostic;
 mod i18n;
 #[cfg(windows)]
 mod log;

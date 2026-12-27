@@ -19,8 +19,8 @@ Save how your screens are set up, then change the whole layout with one click or
 </div>
 
 > [!NOTE]
-> **Screenry is in early development and has no release yet.** You can build it yourself or take the test build from a
-> CI run (below). So far it has been tried on one computer with three DisplayPort monitors.
+> **Screenry is in early development and has no release yet.** You can take the test build from a CI run (below) or
+> build it yourself. So far it has been tried on one computer with three DisplayPort monitors.
 
 ---
 
@@ -50,22 +50,18 @@ It is a small native program that sits in the tray, works offline and is built n
 
 ## How to use it
 
-You need Windows 11, [Rust](https://rustup.rs) and the C++ build tools of Visual Studio.
+You need Windows 11. There is nothing to install: Screenry is one file and needs no administrator rights.
 
-```powershell
-git clone https://github.com/9Erza/Screenry.git
-cd Screenry
-cargo build --release
-.\target\release\screenry.exe
-```
+1. Until the first release, take a test build: sign in to GitHub, open a green run of the
+   [CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under
+   "Artifacts". Inside is `screenry-…-windows-x64.zip` and its SHA-256 checksum.
+2. Unpack it into a folder where it can stay, for example `Documents\Screenry`.
+3. Run `screenry.exe`. The build is not signed, so Windows may show "Windows protected your PC": choose "More info",
+   then "Run anyway".
 
-Signed in to GitHub, you can also open a green run of the
-[CI workflow](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) and download `screenry-…` under "Artifacts".
-That is a test build, not a release. It is not signed, so Windows may warn about it.
-
-Screenry lives next to the clock: click its icon next to the clock (it may be hidden behind the arrow). Set your
-screens up in Windows, choose "Save current layout..." and type a name. Repeat for the next layout. "Settings..." opens
-a window with the list of profiles.
+Screenry lives next to the clock: click its icon (it may be hidden behind the arrow). Set your screens up in Windows,
+choose "Save current layout..." and type a name. Repeat for the next layout. "Settings..." opens a window with the list
+of profiles.
 
 | Shortcut | What it does |
 | --- | --- |
@@ -80,11 +76,35 @@ a window with the list of profiles.
 | `screenry --apply <name>` | switch to a profile |
 | `screenry --restore-all` | turn on every connected monitor |
 | `screenry --displays` | list the connected monitors, changes nothing |
+| `screenry --report` | print the diagnostic report |
 
 Profiles are text files in `%APPDATA%\Screenry\profiles`. They contain the serial numbers of your monitors, so think
 before you share them. "Export..." in the settings window leaves them out unless you choose the other file type. A profile imported
 without them asks for confirmation at every switch, and two monitors of the same model cannot be told apart.
 "Start with Windows" runs `screenry.exe` from where it is now, so put it in a permanent folder first. The log is in `%LOCALAPPDATA%\Screenry` and has no serial numbers.
+
+## Something went wrong?
+
+- A screen stays dark: press `Ctrl+Alt+0` to turn on every screen.
+- Report the problem at <https://github.com/9Erza/Screenry/issues>. In "Settings..." choose "Diagnostic report..."
+  (or run `screenry --report > report.txt`) and attach the file. It lists your Windows build, graphics card, monitors,
+  profiles and the last lines of the log, and no monitor serial numbers. It does contain your profile names, so read it
+  before you send it.
+- Security problems: see [SECURITY.md](SECURITY.md).
+
+To remove Screenry: untick "Start with Windows", choose "Quit", then delete its folder, `%APPDATA%\Screenry` and
+`%LOCALAPPDATA%\Screenry`.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs) and the C++ build tools of Visual Studio.
+
+```powershell
+git clone https://github.com/9Erza/Screenry.git
+cd Screenry
+cargo build --release
+.\target\release\screenry.exe
+```
 
 ## Known limits
 

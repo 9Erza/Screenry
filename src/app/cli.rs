@@ -51,6 +51,7 @@ fn command(i18n: &I18n, args: &[&str]) -> Option<Result<String, String>> {
         ["--save", name] => commands::save(&mut session, name),
         ["--apply", name] => commands::apply(&mut session, name),
         ["--restore-all"] => commands::restore_all(&mut session),
+        ["--report"] => Ok(session.diagnostic()),
         _ => return None,
     })
 }
@@ -61,7 +62,7 @@ fn command(i18n: &I18n, _: &[&str]) -> Option<Result<String, String>> {
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-mod report {
+pub(super) mod report {
     use super::I18n;
     use crate::core::display::{Connector, Monitor, Serial};
 

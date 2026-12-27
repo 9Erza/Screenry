@@ -32,16 +32,20 @@ jobs:
       - name: Build release
         run: cargo build --release --locked
 
+      - name: Pack the portable file
+        shell: pwsh
+        run: ./tools/Package.ps1
+
       - name: Name the build
         id: build
         shell: bash
         run: echo "name=screenry-$(tr -d '[:space:]' < version.txt)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload screenry.exe
+      - name: Upload the portable file
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build.outputs.name }}
-          path: target/release/screenry.exe
+          path: dist/
           if-no-files-found: error
 
       - name: Repository checks (version, changelogs, EN/PL documents)

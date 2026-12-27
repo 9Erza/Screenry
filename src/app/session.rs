@@ -4,13 +4,14 @@
 
 use std::path::{Path, PathBuf};
 
+use super::diagnostic::{self, Facts};
 use super::i18n::I18n;
 use super::log::Log;
 use crate::core::display::{Monitor, layout, same_layout};
 use crate::core::matching::{self, Uncertain};
 use crate::core::profile::{self, Entry, ImportError, List, Problem, Profile, Store};
 use crate::core::switch::{Error, Platform, PlatformError, Step, Switcher};
-use crate::platform::{Windows, local_time};
+use crate::platform::{Windows, graphics_adapters, local_time, ui_language, windows_build};
 
 pub struct Session {
     pub i18n: I18n,
@@ -47,6 +48,23 @@ impl Session {
     /// English; never a serial number.
     pub fn log(&self, text: &str) {
         self.log.write(&local_time(), text);
+    }
+
+    /// The text of the diagnostic report.
+    pub fn diagnostic(&mut self) -> String {
+        let english = I18n::load("en");
+        let monitors = self.platform.monitors().map_err(|e| format!("{e:?}"));
+        let facts = Facts {
+            version: super::cli::VERSION,
+            windows: windows_build(),
+            graphics: graphics_adapters(),
+            language: ui_language(),
+            autostart: crate::platform::autostart(),
+            monitors,
+            profiles: self.list(),
+            log: self.log.tail(100),
+        };
+        diagnostic::text(&english, &facts)
     }
 
     /// A switch waits for its confirmation.

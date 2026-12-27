@@ -19,8 +19,8 @@ Zapisz ustawienie swoich ekranów, a potem zmieniaj cały układ jednym kliknię
 </div>
 
 > [!NOTE]
-> **Screenry jest na wczesnym etapie i nie ma jeszcze żadnego wydania.** Możesz zbudować program samodzielnie albo pobrać
-> wersję testową z przebiegu CI (opis niżej). Do tej pory działał na jednym komputerze z trzema monitorami DisplayPort.
+> **Screenry jest na wczesnym etapie i nie ma jeszcze żadnego wydania.** Możesz pobrać wersję testową z przebiegu CI
+> (opis niżej) albo zbudować program samodzielnie. Do tej pory działał na jednym komputerze z trzema monitorami DisplayPort.
 
 ---
 
@@ -51,22 +51,18 @@ z czarnym ekranem.
 
 ## Jak używać
 
-Potrzebujesz Windows 11, [Rusta](https://rustup.rs) i narzędzi C++ z Visual Studio (Build Tools).
+Potrzebujesz Windows 11. Nic nie trzeba instalować: Screenry to jeden plik i nie wymaga praw administratora.
 
-```powershell
-git clone https://github.com/9Erza/Screenry.git
-cd Screenry
-cargo build --release
-.\target\release\screenry.exe
-```
+1. Do czasu pierwszego wydania użyj wersji testowej: zaloguj się na GitHubie, otwórz zielony przebieg
+   [CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobierz `screenry-…` z sekcji „Artifacts”.
+   W środku jest `screenry-…-windows-x64.zip` i jego suma kontrolna SHA-256.
+2. Rozpakuj go do folderu, w którym może zostać na stałe, na przykład `Dokumenty\Screenry`.
+3. Uruchom `screenry.exe`. Wersja nie jest podpisana, więc Windows może pokazać „System Windows ochronił ten komputer”:
+   wybierz „Więcej informacji”, a potem „Uruchom mimo to”.
 
-Po zalogowaniu na GitHubie możesz też otworzyć zielony przebieg
-[CI](https://github.com/9Erza/Screenry/actions/workflows/ci.yml) i pobrać `screenry-…` z sekcji „Artifacts”.
-To wersja testowa, a nie wydanie. Nie jest podpisana, więc Windows może przed nią ostrzegać.
-
-Screenry siedzi obok zegara: kliknij jego ikonę obok zegara (może być schowana pod strzałką). Ustaw ekrany
-w Windows, wybierz „Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu. „Ustawienia...” otwierają
-okno z listą profili.
+Screenry siedzi obok zegara: kliknij jego ikonę (może być schowana pod strzałką). Ustaw ekrany w Windows, wybierz
+„Zapisz obecny układ...” i wpisz nazwę. Powtórz to dla następnego układu. „Ustawienia...” otwierają okno z listą
+profili.
 
 | Skrót | Co robi |
 | --- | --- |
@@ -81,12 +77,36 @@ okno z listą profili.
 | `screenry --apply <nazwa>` | przełącza na profil |
 | `screenry --restore-all` | włącza wszystkie podłączone monitory |
 | `screenry --displays` | pokazuje podłączone monitory, niczego nie zmienia |
+| `screenry --report` | wypisuje raport diagnostyczny |
 
 Profile to pliki tekstowe w `%APPDATA%\Screenry\profiles`. Zawierają numery seryjne Twoich monitorów, więc zastanów się,
 zanim je komuś wyślesz. „Eksportuj...” w oknie ustawień pomija je, chyba że wybierzesz drugi typ pliku. Profil zaimportowany
 bez nich prosi o potwierdzenie przy każdym przełączeniu, a dwóch monitorów tego samego modelu nie da się odróżnić.
 „Uruchamiaj razem z Windows” uruchamia `screenry.exe` z miejsca, w którym teraz leży, więc najpierw przenieś go do
 stałego folderu. Dziennik jest w `%LOCALAPPDATA%\Screenry` i nie zawiera numerów seryjnych.
+
+## Coś nie działa?
+
+- Któryś ekran zostaje ciemny: naciśnij `Ctrl+Alt+0`, żeby włączyć wszystkie ekrany.
+- Zgłoś problem na <https://github.com/9Erza/Screenry/issues>. W „Ustawieniach...” wybierz „Raport diagnostyczny...”
+  (albo uruchom `screenry --report > raport.txt`) i dołącz ten plik. Jest w nim kompilacja Windows, karta graficzna,
+  monitory, profile i ostatnie wiersze dziennika, bez numerów seryjnych monitorów. Są w nim nazwy Twoich profili, więc
+  przeczytaj go przed wysłaniem. Raport jest po angielsku.
+- Problemy z bezpieczeństwem: zobacz [SECURITY.pl.md](SECURITY.pl.md).
+
+Aby usunąć Screenry: odznacz „Uruchamiaj razem z Windows”, wybierz „Zakończ”, a potem skasuj jego folder,
+`%APPDATA%\Screenry` i `%LOCALAPPDATA%\Screenry`.
+
+## Budowanie ze źródeł
+
+Potrzebujesz [Rusta](https://rustup.rs) i narzędzi C++ z Visual Studio (Build Tools).
+
+```powershell
+git clone https://github.com/9Erza/Screenry.git
+cd Screenry
+cargo build --release
+.\target\release\screenry.exe
+```
 
 ## Znane ograniczenia
 

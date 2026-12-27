@@ -76,6 +76,13 @@ impl Profile {
         }
     }
 
+    /// For places that leave this computer (SECURITY.md, section 3).
+    pub fn without_serials(&self) -> Self {
+        let mut profile = self.clone();
+        profile.monitors.iter_mut().for_each(|m| m.serial = None);
+        profile
+    }
+
     /// The file may have been edited by hand, so nothing in it is trusted.
     pub fn problem(&self) -> Option<Problem> {
         if self.version != VERSION {
@@ -263,7 +270,7 @@ impl Store {
         let mut profile = entry.profile.clone();
         profile.confirmed = false;
         if !serials {
-            profile.monitors.iter_mut().for_each(|m| m.serial = None);
+            profile = profile.without_serials();
         }
         let text = toml::to_string(&profile).map_err(io::Error::other)?;
         fs::write(file, text)

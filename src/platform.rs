@@ -27,7 +27,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
 use windows::Win32::Graphics::Gdi::{
-    DISPLAYCONFIG_PATH_ACTIVE, DISPLAYCONFIG_PATH_MODE_IDX_INVALID,
+    DISPLAY_DEVICE_ATTACHED_TO_DESKTOP, DISPLAY_DEVICEW, DISPLAYCONFIG_PATH_ACTIVE,
+    DISPLAYCONFIG_PATH_MODE_IDX_INVALID, EnumDisplayDevicesW,
 };
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RRF_RT_REG_BINARY,
@@ -132,10 +133,7 @@ pub fn autostart() -> bool {
             Some(&mut bytes),
         )
     };
-    let lower = |text: &[u16]| {
-        let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
-        String::from_utf16_lossy(&text[..end]).to_lowercase()
-    };
+    let lower = |text: &[u16]| until_nul(text).to_lowercase();
     read == ERROR_SUCCESS && lower(&buffer) == lower(&wanted)
 }
 
@@ -181,6 +179,54 @@ pub fn attach_parent_console() {
         // only means there is nowhere to print.
         let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     }
+}
+
+/// The build number, e.g. "26100"; empty when it cannot be read.
+pub fn windows_build() -> String {
+    let mut buffer = [0u16; 32];
+    let mut bytes = size_of_val(&buffer) as u32;
+    // SAFETY: `bytes` is the size of `buffer`; only a string is accepted.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"),
+            w!("CurrentBuildNumber"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    match read {
+        ERROR_SUCCESS => until_nul(&buffer),
+        _ => String::new(),
+    }
+}
+
+/// The names of the graphics adapters that drive a screen.
+pub fn graphics_adapters() -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for index in 0.. {
+        let mut device = DISPLAY_DEVICEW {
+            cb: size_of::<DISPLAY_DEVICEW>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `device` is writable and its size is set.
+        if !unsafe { EnumDisplayDevicesW(None, index, &mut device, 0) }.as_bool() {
+            break;
+        }
+        let name = until_nul(&device.DeviceString);
+        let attached = device.StateFlags.0 & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP.0 != 0;
+        if attached && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+fn until_nul(text: &[u16]) -> String {
+    let end = text.iter().position(|&c| c == 0).unwrap_or(text.len());
+    String::from_utf16_lossy(&text[..end])
 }
 
 /// For the log.

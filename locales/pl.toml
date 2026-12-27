@@ -13,6 +13,7 @@ Screenry {version}
   screenry --profiles       pokaż profile
   screenry --apply <nazwa>  przełącz na profil
   screenry --restore-all    włącz wszystkie podłączone monitory
+  screenry --report         wypisz raport diagnostyczny (bez numerów seryjnych)
   screenry --displays       pokaż podłączone monitory (niczego nie zmienia)
   screenry --version        pokaż wersję"""
 
@@ -94,6 +95,7 @@ Screenry {version}
 "settings.update" = "Zaktualizuj..."
 "settings.export" = "Eksportuj..."
 "settings.delete" = "Usuń..."
+"settings.report" = "Raport diagnostyczny..."
 "rename.heading" = "Zmień nazwę „{name}”"
 "rename.text" = "Nowa nazwa:"
 "rename.yes" = "Zmień"
@@ -106,6 +108,17 @@ Screenry {version}
 "about.author" = "erza.studio"
 "about.support" = "Wesprzyj rozwój"
 
+"report.kind" = "Plik tekstowy"
+"report.saved" = "Zapisano raport diagnostyczny. Nie ma w nim numerów seryjnych monitorów. Przeczytaj go przed wysłaniem: są w nim nazwy Twoich profili."
+"report.title" = "Screenry {version}: raport diagnostyczny"
+"report.windows" = "Kompilacja Windows: {build}"
+"report.graphics" = "Karta graficzna: {name}"
+"report.language" = "Język Windows: {language}"
+"report.autostart_on" = "Uruchamianie razem z Windows: tak"
+"report.autostart_off" = "Uruchamianie razem z Windows: nie"
+"report.monitors_failed" = "Nie udało się odczytać monitorów: {detail}"
+"report.profiles" = "Profile: {count}"
+"report.log" = "Dziennik (ostatnie wiersze: {count}):"
 "displays.title" = "Podłączone monitory: {count}"
 "displays.name" = "{number}. {name}"
 "displays.name_main" = "{number}. {name} (główny)"

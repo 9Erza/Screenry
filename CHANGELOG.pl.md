@@ -24,3 +24,6 @@ Tu są opisane ważne zmiany w Screenry. Układ pliku jest zgodny z
 - Eksport i import profili w oknie ustawień. Eksport pomija numery seryjne monitorów, chyba że wybierzesz ich
   zachowanie.
 - Okno ustawień („Ustawienia...” w menu w zasobniku) do przełączania, zmiany nazwy, aktualizacji, eksportu, importu i usuwania profili.
+- Raport diagnostyczny do zgłaszania błędów („Raport diagnostyczny...” w oknie ustawień albo `screenry --report`),
+  bez numerów seryjnych monitorów.
+- Przenośna paczka zip z programem, licencją i dokumentami. Nic nie trzeba instalować.

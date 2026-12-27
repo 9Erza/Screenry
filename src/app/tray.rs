@@ -621,7 +621,9 @@ impl Tray {
                 ]
                 .map(text)
                 .into(),
-                other: ["tray.save", "tray.import"].map(text).into(),
+                other: ["tray.save", "tray.import", "settings.report"]
+                    .map(text)
+                    .into(),
                 check: text("tray.autostart"),
             }),
             yes: text("dialog.close"),
@@ -656,7 +658,8 @@ impl Tray {
                 }
             }
             Press::Other(0) => self.save(),
-            Press::Other(_) => self.import(),
+            Press::Other(1) => self.import(),
+            Press::Other(_) => self.report(),
             Press::Check => self.toggle_autostart(),
         });
         self.in_settings.set(false);
@@ -675,12 +678,18 @@ impl Tray {
     }
 
     /// A file window, under the same rule as a question.
-    fn file(&self, save: bool, kinds: &[&str], name: &str) -> Option<(PathBuf, usize)> {
+    fn file(
+        &self,
+        save: bool,
+        kinds: &[&str],
+        extension: &str,
+        name: &str,
+    ) -> Option<(PathBuf, usize)> {
         if self.asking.get() || self.session.borrow().is_waiting() {
             return None;
         }
         self.asking.set(true);
-        let chosen = files::choose(self.window, save, kinds, name);
+        let chosen = files::choose(self.window, save, kinds, extension, name);
         self.asking.set(false);
         chosen
     }
@@ -691,7 +700,7 @@ impl Tray {
         let kinds = [self.text("export.without"), self.text("export.with")];
         let kinds = kinds.each_ref().map(String::as_str);
         let name = format!("{}.toml", file_stem(&entry.profile.name));
-        if let Some((file, kind)) = self.file(true, &kinds, &name) {
+        if let Some((file, kind)) = self.file(true, &kinds, "toml", &name) {
             let result = self.session.borrow_mut().export(&entry, &file, kind == 1);
             self.notify(&result.unwrap_or_else(|problem| problem));
         }
@@ -699,10 +708,27 @@ impl Tray {
 
     fn import(&self) {
         let kind = self.text("import.kind");
-        if let Some((file, _)) = self.file(false, &[&kind], "") {
+        if let Some((file, _)) = self.file(false, &[&kind], "toml", "") {
             let result = self.session.borrow_mut().import(&file);
             self.notify(&result.unwrap_or_else(|problem| problem));
             self.refresh();
+        }
+    }
+
+    /// Saves the diagnostic report where the user wants it.
+    fn report(&self) {
+        let kind = self.text("report.kind");
+        let name = "screenry-report.txt";
+        let Some((file, _)) = self.file(true, &[&kind], "txt", name) else {
+            return;
+        };
+        let report = self.session.borrow_mut().diagnostic();
+        match std::fs::write(file, report) {
+            Ok(()) => self.notify(&self.text("report.saved")),
+            Err(e) => {
+                let detail = e.to_string();
+                self.notify(&self.i18n.t_args("error.file", &[("detail", &detail)]));
+            }
         }
     }
 

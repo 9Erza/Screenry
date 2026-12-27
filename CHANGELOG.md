@@ -23,3 +23,6 @@ All notable changes to Screenry are documented here. The format follows
 - Export and import of profiles in the settings window. Exports leave the monitor serial numbers out unless you choose
   to keep them.
 - Settings window ("Settings..." in the tray menu) to switch, rename, update, export, import and delete profiles.
+- Diagnostic report for bug reports ("Diagnostic report..." in the settings window, or `screenry --report`), without
+  monitor serial numbers.
+- Portable zip with the program, the license and the documents. Nothing to install.

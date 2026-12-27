@@ -24,6 +24,15 @@ impl Log {
         }
     }
 
+    /// The last `lines` lines of the current file, oldest first.
+    pub fn tail(&self, lines: usize) -> Vec<String> {
+        let text = fs::read(&self.file).unwrap_or_default();
+        let text = String::from_utf8_lossy(&text);
+        let all: Vec<&str> = text.lines().collect();
+        let from = all.len().saturating_sub(lines);
+        all[from..].iter().map(|&line| line.to_owned()).collect()
+    }
+
     /// `stamp` is the local time, already formatted.
     pub fn write(&self, stamp: &str, message: &str) {
         let message = shorten(message, self.profile.as_deref()).replace(['\r', '\n'], " ");
@@ -87,6 +96,7 @@ mod tests {
         for _ in 0..600 {
             log.write("t", &long);
         }
+        assert_eq!(log.tail(2).len(), 2);
         let old = folder.join("screenry.log.1");
         assert!(fs::metadata(&file).unwrap().len() <= MAX_BYTES);
         assert!(fs::metadata(&old).unwrap().len() <= MAX_BYTES);
