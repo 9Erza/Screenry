@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Connected monitors: raw system data in, our own types out.
 
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+/// One monitor output. Valid until a restart, so it is never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OutputId {
+    /// Graphics adapter: high and low part of its LUID.
+    pub adapter: (i32, u32),
+    pub target: u32,
+}
+
+/// Which outputs are on, and how. Outputs that are not listed are off.
+pub type Layout = Vec<(OutputId, Mode)>;
+
 /// One possible connection of a picture source to a monitor output, as the
 /// system lists it.
 #[derive(Debug, Clone)]
 pub struct RawPath {
-    /// Graphics adapter (high and low part of its LUID). Valid until a restart.
-    pub adapter: (i32, u32),
-    pub target: u32,
+    pub output: OutputId,
     /// Something is connected to the output.
     pub available: bool,
     /// DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY
@@ -16,7 +29,7 @@ pub struct RawPath {
     pub mode: Option<RawMode>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RawMode {
     pub width: u32,
     pub height: u32,
@@ -26,6 +39,8 @@ pub struct RawMode {
     pub refresh: (u32, u32),
     /// DISPLAYCONFIG_ROTATION
     pub rotation: i32,
+    /// DISPLAYCONFIG_SCALING
+    pub scaling: i32,
 }
 
 /// What the system knows about the monitor on an output. The default value
@@ -43,6 +58,7 @@ pub struct RawMonitor {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Monitor {
+    pub output: OutputId,
     pub name: Option<String>,
     pub model: Option<Model>,
     pub serial: Serial,
@@ -54,24 +70,34 @@ pub struct Monitor {
     pub mode: Option<Mode>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Model {
     /// Three letters, e.g. "GSM".
     pub manufacturer: String,
     pub product: u16,
 }
 
-/// The number itself is private and does not leave this module.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Private: written to the user's own profiles only, never to a screen or a log.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SerialNumber(pub String);
+
+impl fmt::Debug for SerialNumber {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("(hidden)")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Serial {
-    Usable,
+    Usable(SerialNumber),
     /// Empty, a placeholder, or the same in two monitors.
     Missing,
     /// The EDID could not be read.
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Connector {
     Vga,
     Dvi,
@@ -85,16 +111,31 @@ pub enum Connector {
     Other(i32),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// How the picture fills a screen of another resolution. Not the size of text
+/// and windows (DPI).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scaling {
+    Identity,
+    Centered,
+    Stretched,
+    AspectRatio,
+    Custom,
+    /// The system chooses.
+    Preferred,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mode {
     pub width: u32,
     pub height: u32,
     pub x: i32,
     pub y: i32,
-    /// `None`: the system gave no usable value.
-    pub refresh_hz: Option<f64>,
+    /// Numerator and denominator in Hz; (0, 0) = unknown.
+    pub refresh: (u32, u32),
     /// 0, 90, 180 or 270 degrees.
     pub rotation: u32,
+    pub scaling: Scaling,
 }
 
 impl Mode {
@@ -102,6 +143,37 @@ impl Mode {
     pub fn is_main(&self) -> bool {
         (self.x, self.y) == (0, 0)
     }
+
+    pub fn refresh_hz(&self) -> Option<f64> {
+        let (n, d) = self.refresh;
+        (n > 0 && d > 0).then(|| f64::from(n) / f64::from(d))
+    }
+
+    /// The same picture. The system may write the same refresh rate as another
+    /// fraction. Scaling is left out: without a need for it, the system reports
+    /// a value of its own.
+    fn same(&self, other: &Self) -> bool {
+        let place = |m: &Self| (m.width, m.height, m.x, m.y, m.rotation);
+        let refresh = match (self.refresh_hz(), other.refresh_hz()) {
+            (Some(a), Some(b)) => (a - b).abs() < 0.02,
+            _ => true,
+        };
+        place(self) == place(other) && refresh
+    }
+}
+
+/// The layout the monitors have now.
+pub fn layout(monitors: &[Monitor]) -> Layout {
+    monitors
+        .iter()
+        .filter_map(|m| Some((m.output, m.mode?)))
+        .collect()
+}
+
+pub fn same_layout(a: &Layout, b: &Layout) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .all(|(output, mode)| b.iter().any(|(o, m)| o == output && m.same(mode)))
 }
 
 /// One entry per connected monitor: the main one first, turned off ones last.
@@ -111,9 +183,7 @@ pub fn monitors(paths: &[RawPath], describe: impl Fn(&RawPath) -> RawMonitor) ->
     // and its active path carries the mode.
     let mut outputs: Vec<&RawPath> = Vec::new();
     for path in paths.iter().filter(|p| p.available) {
-        let known = outputs
-            .iter_mut()
-            .find(|o| (o.adapter, o.target) == (path.adapter, path.target));
+        let known = outputs.iter_mut().find(|o| o.output == path.output);
         match known {
             Some(output) if output.mode.is_none() => *output = path,
             Some(_) => {}
@@ -138,27 +208,28 @@ pub fn monitors(paths: &[RawPath], describe: impl Fn(&RawPath) -> RawMonitor) ->
                 .iter()
                 .filter(|(_, r, s)| (r.edid_ids, s) == (raw.edid_ids, serial))
                 .count();
-            monitor(path, raw, serial.is_some() && same == 1)
+            monitor(path, raw, serial.clone().filter(|_| same == 1))
         })
         .collect();
     monitors.sort_by_key(|m| (m.mode.is_none(), !m.mode.is_some_and(|mode| mode.is_main())));
     monitors
 }
 
-fn monitor(path: &RawPath, raw: &RawMonitor, usable_serial: bool) -> Monitor {
+fn monitor(path: &RawPath, raw: &RawMonitor, serial: Option<SerialNumber>) -> Monitor {
     // The name comes from the monitor: no control characters on the console.
     let name: String = raw.name.chars().filter(|c| !c.is_control()).collect();
     let name = name.trim();
     Monitor {
+        output: path.output,
         name: (!name.is_empty()).then(|| name.to_owned()),
         model: raw.edid_ids.map(|(manufacturer, product)| Model {
             manufacturer: manufacturer_code(manufacturer),
             product,
         }),
-        serial: match raw.edid {
-            None => Serial::Unknown,
-            Some(_) if usable_serial => Serial::Usable,
-            Some(_) => Serial::Missing,
+        serial: match (&raw.edid, serial) {
+            (None, _) => Serial::Unknown,
+            (_, Some(number)) => Serial::Usable(number),
+            (_, None) => Serial::Missing,
         },
         connector: connector(path.technology),
         connector_instance: raw.connector_instance,
@@ -167,14 +238,25 @@ fn monitor(path: &RawPath, raw: &RawMonitor, usable_serial: bool) -> Monitor {
             height: m.height,
             x: m.x,
             y: m.y,
-            refresh_hz: (m.refresh.0 > 0 && m.refresh.1 > 0)
-                .then(|| f64::from(m.refresh.0) / f64::from(m.refresh.1)),
+            refresh: if m.refresh.0 > 0 && m.refresh.1 > 0 {
+                m.refresh
+            } else {
+                (0, 0)
+            },
             // 1..=4 are the only documented values.
             rotation: match m.rotation {
                 2 => 90,
                 3 => 180,
                 4 => 270,
                 _ => 0,
+            },
+            scaling: match m.scaling {
+                1 => Scaling::Identity,
+                2 => Scaling::Centered,
+                3 => Scaling::Stretched,
+                4 => Scaling::AspectRatio,
+                5 => Scaling::Custom,
+                _ => Scaling::Preferred,
             },
         }),
     }
@@ -203,9 +285,6 @@ fn connector(technology: i32) -> Connector {
     }
 }
 
-/// The number field and the text field; at least one of them is set.
-type SerialNumber = (Option<u32>, Option<String>);
-
 /// Serial number from the first EDID block. `None` when the block is damaged or
 /// both fields are empty or a known placeholder.
 fn serial_number(edid: &[u8]) -> Option<SerialNumber> {
@@ -231,7 +310,14 @@ fn serial_number(edid: &[u8]) -> Option<SerialNumber> {
         // "0000000000000" and the like are placeholders; so is an empty text.
         .filter(|t| t.chars().any(|c| !t.starts_with(c)));
 
-    (number.is_some() || text.is_some()).then_some((number, text))
+    // Both fields: a monitor may share one of them with others of its model.
+    (number.is_some() || text.is_some()).then(|| {
+        SerialNumber(format!(
+            "{:08X}-{}",
+            number.unwrap_or(0),
+            text.unwrap_or_default()
+        ))
+    })
 }
 
 #[cfg(test)]
@@ -245,8 +331,10 @@ mod tests {
 
     fn path(target: u32, technology: i32, mode: Option<RawMode>) -> RawPath {
         RawPath {
-            adapter: (0, 7),
-            target,
+            output: OutputId {
+                adapter: (0, 7),
+                target,
+            },
             available: true,
             technology,
             mode,
@@ -261,6 +349,7 @@ mod tests {
             y,
             refresh: (143_970, 1000),
             rotation: 1,
+            scaling: 1,
         })
     }
 
@@ -296,12 +385,13 @@ mod tests {
         assert_eq!(
             list,
             [Monitor {
+                output: paths[0].output,
                 name: Some("LG".into()),
                 model: Some(Model {
                     manufacturer: "GSM".into(),
                     product: 0x5BBF,
                 }),
-                serial: Serial::Usable,
+                serial: Serial::Usable(SerialNumber("00000000-ABC123".into())),
                 connector: Connector::DisplayPort,
                 connector_instance: 0,
                 mode: Some(Mode {
@@ -309,8 +399,9 @@ mod tests {
                     height: 1440,
                     x: 0,
                     y: 0,
-                    refresh_hz: Some(143.97),
+                    refresh: (143_970, 1000),
                     rotation: 0,
+                    scaling: Scaling::Identity,
                 }),
             }]
         );
@@ -333,7 +424,7 @@ mod tests {
                 ..path(3, HDMI, None)
             },
         ];
-        let list = monitors(&paths, |p| match p.target {
+        let list = monitors(&paths, |p| match p.output.target {
             1 => raw("Side", 1, 1, edid(77, None)),
             _ => raw("Main", 2, 0, edid(78, None)),
         });
@@ -347,7 +438,8 @@ mod tests {
                 .mode
                 .is_some_and(|m| m.rotation == 90 && !m.is_main())
         );
-        assert!(list.iter().all(|m| m.serial == Serial::Usable));
+        assert!(list.iter().all(|m| matches!(m.serial, Serial::Usable(_))));
+        assert!(!format!("{list:?}").contains("0000004D"), "hidden");
     }
 
     #[test]
@@ -357,12 +449,12 @@ mod tests {
             path(2, DISPLAYPORT, mode(2560, 0)),
         ];
         let read = |edid: Option<Vec<u8>>| {
-            monitors(&paths, |p| raw("Twin", 9, p.target, edid.clone()))
+            monitors(&paths, |p| raw("Twin", 9, p.output.target, edid.clone()))
                 .iter()
-                .map(|m| (m.connector_instance, m.serial))
+                .map(|m| (m.connector_instance, m.serial.clone()))
                 .collect::<Vec<_>>()
         };
-        let both = |serial| vec![(1, serial), (2, serial)];
+        let both = |serial: Serial| vec![(1, serial.clone()), (2, serial)];
         assert_eq!(read(edid(0, None)), both(Serial::Missing));
         // A number shared by both does not tell them apart either.
         assert_eq!(read(edid(5, Some("ABC123"))), both(Serial::Missing));
@@ -377,7 +469,9 @@ mod tests {
             path(2, DISPLAYPORT, None),
             path(2, DISPLAYPORT, mode(0, 0)),
         ];
-        let list = monitors(&paths, |p| raw(&p.target.to_string(), 1, 0, edid(3, None)));
+        let list = monitors(&paths, |p| {
+            raw(&p.output.target.to_string(), 1, 0, edid(3, None))
+        });
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].name.as_deref(), Some("2"));
         assert_eq!(list[1].name.as_deref(), Some("1"));
@@ -391,6 +485,19 @@ mod tests {
             ..RawMonitor::default()
         };
         assert!(monitors(&[path(1, HDMI, mode(0, 0))], |_| forced.clone()).is_empty());
+    }
+
+    #[test]
+    fn layouts_are_the_same_in_any_order_and_with_another_fraction() {
+        let paths = [path(1, HDMI, mode(0, 0)), path(2, HDMI, mode(2560, 0))];
+        let a = layout(&monitors(&paths, |_| RawMonitor::default()));
+        let mut b: Layout = a.iter().rev().copied().collect();
+        b[0].1.refresh = (287_940, 2000);
+        b[0].1.scaling = Scaling::Preferred;
+        assert!(same_layout(&a, &b));
+        b[0].1.refresh = (143_900, 1000);
+        assert!(!same_layout(&a, &b), "another refresh rate");
+        assert!(!same_layout(&a, &b[1..].to_vec()), "one monitor less");
     }
 
     #[test]

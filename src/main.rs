@@ -4,6 +4,7 @@
 
 mod app;
 #[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(debug_assertions, allow(dead_code))] // `core::fake` is there for tests too
 mod core;
 #[cfg(windows)]
 mod platform;

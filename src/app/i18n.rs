@@ -12,6 +12,7 @@ mod embedded {
 
 type Strings = HashMap<String, String>;
 
+#[derive(Clone)]
 pub struct I18n {
     active: Strings,
     fallback: Strings,

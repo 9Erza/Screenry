@@ -5,53 +5,56 @@ use std::io::Write as _;
 
 use super::i18n::I18n;
 #[cfg(windows)]
-use crate::platform;
+use super::{commands, session::Session};
 
 /// Product version. Single source: version.txt (checked by build.rs).
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Returns the exit code: 0 done, 1 failed, 2 wrong arguments.
 pub fn run(args: &[String]) -> u8 {
-    #[cfg(windows)]
-    let language = platform::ui_language();
-    #[cfg(not(windows))]
-    let language = String::new();
-    let i18n = I18n::load(&language);
-
+    let i18n = super::language();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let (text, code) = match args[..] {
         ["--version"] => (format!("Screenry {VERSION}"), 0),
-        ["--displays"] => match displays(&i18n) {
-            Ok(text) => (text, 0),
-            Err(text) => (text, 1),
-        },
         [] => (usage(&i18n), 0),
-        _ => (usage(&i18n), 2),
+        _ => match command(&i18n, &args) {
+            Some(Ok(text)) => (text, 0),
+            Some(Err(text)) => (text, 1),
+            None => (usage(&i18n), 2),
+        },
     };
-    // A closed pipe is not worth a panic.
-    let _ = writeln!(std::io::stdout(), "{text}");
+    print(&text);
     code
+}
+
+/// A closed pipe is not worth a panic.
+fn print(text: &str) {
+    let _ = writeln!(std::io::stdout(), "{text}");
 }
 
 fn usage(i18n: &I18n) -> String {
     i18n.t_args("cli.usage", &[("version", VERSION)])
 }
 
-/// Both results are text for the user.
+/// Both results are text for the user; `None` = no such command.
 #[cfg(windows)]
-fn displays(i18n: &I18n) -> Result<String, String> {
-    if platform::is_remote_session() {
-        return Err(i18n.t("error.remote").to_owned());
-    }
-    match platform::monitors() {
-        Ok(monitors) => Ok(report::displays(i18n, &monitors)),
-        Err(code) => Err(i18n.t_args("error.displays", &[("code", &code.to_string())])),
-    }
+fn command(i18n: &I18n, args: &[&str]) -> Option<Result<String, String>> {
+    let mut session = Session::open(i18n.clone());
+    Some(match *args {
+        ["--displays"] => session
+            .monitors()
+            .map(|monitors| report::displays(i18n, &monitors)),
+        ["--profiles"] => Ok(commands::profiles(&mut session)),
+        ["--save", name] => commands::save(&mut session, name),
+        ["--apply", name] => commands::apply(&mut session, name),
+        ["--restore-all"] => commands::restore_all(&mut session),
+        _ => return None,
+    })
 }
 
 #[cfg(not(windows))]
-fn displays(i18n: &I18n) -> Result<String, String> {
-    Err(i18n.t("error.platform").to_owned())
+fn command(i18n: &I18n, _: &[&str]) -> Option<Result<String, String>> {
+    Some(Err(i18n.t("error.platform").to_owned()))
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -99,7 +102,7 @@ mod report {
                 None => i18n.t("displays.model_unknown").to_owned(),
             },
             i18n.t(match monitor.serial {
-                Serial::Usable => "displays.serial_usable",
+                Serial::Usable(_) => "displays.serial_usable",
                 Serial::Missing => "displays.serial_missing",
                 Serial::Unknown => "displays.serial_unknown",
             })
@@ -116,7 +119,7 @@ mod report {
         ));
 
         if let Some(mode) = monitor.mode {
-            let refresh = mode.refresh_hz.map(|hz| number(i18n, hz));
+            let refresh = mode.refresh_hz().map(|hz| number(i18n, hz));
             let refresh = refresh.unwrap_or_else(|| i18n.t("displays.unknown").to_owned());
             let rotation = format!("rotation.{}", mode.rotation);
             lines.extend([
@@ -165,16 +168,21 @@ mod report {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::core::display::{Mode, Model};
+        use crate::core::display::{Mode, Model, OutputId, Scaling, SerialNumber};
 
         fn sample() -> Vec<Monitor> {
+            let output = OutputId {
+                adapter: (0, 1),
+                target: 1,
+            };
             let main = Monitor {
+                output,
                 name: Some("LG".into()),
                 model: Some(Model {
                     manufacturer: "GSM".into(),
                     product: 0xBF,
                 }),
-                serial: Serial::Usable,
+                serial: Serial::Usable(SerialNumber("SECRET".into())),
                 connector: Connector::DisplayPort,
                 connector_instance: 2,
                 mode: Some(Mode {
@@ -182,11 +190,13 @@ mod report {
                     height: 1440,
                     x: 0,
                     y: 0,
-                    refresh_hz: Some(60000.0 / 1001.0),
+                    refresh: (60_000, 1001),
                     rotation: 90,
+                    scaling: Scaling::Identity,
                 }),
             };
             let off = Monitor {
+                output,
                 name: None,
                 model: None,
                 serial: Serial::Unknown,

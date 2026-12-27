@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Windows: reads the displays through the documented API. Changes nothing.
+//! Windows: reads and changes the displays through the documented API
+//! (docs/PLAN.md, section 5). When to change them is up to `core::switch`.
+
+use std::time::Duration;
 
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DICS_FLAG_GLOBAL, DIREG_DEV, HDEVINFO, SP_DEVICE_INTERFACE_DATA, SP_DEVINFO_DATA,
@@ -9,14 +12,21 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 use windows::Win32::Devices::Display::{
     DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_DEVICE_INFO_HEADER,
     DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE, DISPLAYCONFIG_PATH_INFO,
+    DISPLAYCONFIG_PIXELFORMAT_32BPP, DISPLAYCONFIG_RATIONAL, DISPLAYCONFIG_ROTATION,
+    DISPLAYCONFIG_SCALING, DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE,
+    DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED, DISPLAYCONFIG_SOURCE_MODE,
     DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
-    QDC_ALL_PATHS, QueryDisplayConfig,
+    QDC_ALL_PATHS, QueryDisplayConfig, SDC_ALLOW_CHANGES, SDC_APPLY, SDC_SAVE_TO_DATABASE,
+    SDC_TOPOLOGY_EXTEND, SDC_USE_DATABASE_CURRENT, SDC_USE_SUPPLIED_DISPLAY_CONFIG, SDC_VALIDATE,
+    SET_DISPLAY_CONFIG_FLAGS, SetDisplayConfig,
 };
 use windows::Win32::Foundation::{
-    ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DATA, ERROR_SUCCESS, LUID, WIN32_ERROR,
+    ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DATA, ERROR_SUCCESS, LUID, POINTL, WIN32_ERROR,
 };
 use windows::Win32::Globalization::{GetUserPreferredUILanguages, MUI_LANGUAGE_NAME};
-use windows::Win32::Graphics::Gdi::DISPLAYCONFIG_PATH_ACTIVE;
+use windows::Win32::Graphics::Gdi::{
+    DISPLAYCONFIG_PATH_ACTIVE, DISPLAYCONFIG_PATH_MODE_IDX_INVALID,
+};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RegCloseKey,
     RegGetValueW,
@@ -25,18 +35,253 @@ use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
 use windows::core::{PCWSTR, PWSTR, w};
 
-use crate::core::display::{self, Monitor, RawMode, RawMonitor, RawPath};
+use crate::core::display::{
+    self, Layout, Mode, Monitor, OutputId, RawMode, RawMonitor, RawPath, Scaling,
+};
+use crate::core::switch::{Action, Platform, PlatformError, Request};
 
-/// Every connected monitor, also the ones turned off in Windows.
-/// The error is a Windows error code.
-pub fn monitors() -> Result<Vec<Monitor>, u32> {
-    let (paths, modes) = query().map_err(|e| e.0)?;
-    let paths = paths
-        .iter()
-        .map(|path| raw_path(path, &modes))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.0)?;
-    Ok(display::monitors(&paths, describe))
+pub struct Windows;
+
+impl Platform for Windows {
+    /// Every connected monitor, also the ones turned off in Windows.
+    fn monitors(&mut self) -> Result<Vec<Monitor>, PlatformError> {
+        if is_remote_session() {
+            return Err(PlatformError::Remote);
+        }
+        let (paths, modes) = query().map_err(code)?;
+        let paths = paths
+            .iter()
+            .map(|path| raw_path(path, &modes))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(code)?;
+        Ok(display::monitors(&paths, describe))
+    }
+
+    fn set(&mut self, request: Request, action: Action) -> Result<(), PlatformError> {
+        if is_remote_session() {
+            return Err(PlatformError::Remote);
+        }
+        let how = match action {
+            Action::Validate => SDC_VALIDATE,
+            Action::Apply => SDC_APPLY,
+            Action::Save => SDC_APPLY | SDC_SAVE_TO_DATABASE,
+        };
+        match request {
+            Request::Layout(layout) => set_supplied(layout, false, how),
+            Request::Saved => set_kept(how | SDC_USE_DATABASE_CURRENT),
+            // Windows takes the last extended desktop it has saved. That one
+            // may have a monitor turned off, so the rest is added here.
+            Request::All => match set_kept(how | SDC_TOPOLOGY_EXTEND) {
+                Ok(()) if action == Action::Validate => Ok(()),
+                kept => {
+                    let monitors = self.monitors()?;
+                    match monitors.iter().all(|m| m.mode.is_some()) {
+                        true => kept.map_err(code)?,
+                        false => {
+                            set_supplied(&display::layout(&monitors), true, how).map_err(code)?
+                        }
+                    }
+                    return Ok(());
+                }
+            },
+        }
+        .map_err(code)
+    }
+
+    fn pause(&mut self) {
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+fn code(e: WIN32_ERROR) -> PlatformError {
+    PlatformError::Code(e.0)
+}
+
+/// One of the layouts Windows keeps itself.
+fn set_kept(flags: SET_DISPLAY_CONFIG_FLAGS) -> Result<(), WIN32_ERROR> {
+    // SAFETY: no pointers are passed.
+    let result = unsafe { SetDisplayConfig(None, None, flags) };
+    WIN32_ERROR(result as u32).ok_code()
+}
+
+/// Exactly `layout`; with `rest` also every other connected monitor, in a mode
+/// and at a place Windows chooses.
+fn set_supplied(
+    layout: &Layout,
+    rest: bool,
+    how: SET_DISPLAY_CONFIG_FLAGS,
+) -> Result<(), WIN32_ERROR> {
+    let (paths, modes) = supplied(layout, rest)?;
+    let mut flags = how | SDC_USE_SUPPLIED_DISPLAY_CONFIG;
+    if rest {
+        flags |= SDC_ALLOW_CHANGES;
+    }
+    // SAFETY: both slices live for the whole call, and every mode index in
+    // `paths` points into `modes` or says that there is none.
+    let result = unsafe { SetDisplayConfig(Some(&paths), Some(&modes), flags) };
+    WIN32_ERROR(result as u32).ok_code()
+}
+
+/// A picture that goes to one or, when duplicated, to several monitors.
+struct Source {
+    adapter: (i32, u32),
+    id: u32,
+    /// `None`: Windows chooses it.
+    place: Option<(i32, i32)>,
+    mode_index: u32,
+}
+
+/// One active path per output, each with a source of its own; outputs at the
+/// same place share it.
+fn supplied(layout: &Layout, rest: bool) -> Result<Config, WIN32_ERROR> {
+    let (all, now) = query()?;
+    let mut wanted: Vec<(OutputId, Option<Mode>)> =
+        layout.iter().map(|(o, m)| (*o, Some(*m))).collect();
+    if rest {
+        for path in all
+            .iter()
+            .filter(|p| p.targetInfo.targetAvailable.as_bool())
+        {
+            let output = output_of(path);
+            if !wanted.iter().any(|(o, _)| *o == output) {
+                wanted.push((output, None));
+            }
+        }
+    }
+    // Outputs that are on already keep their source: they choose first.
+    wanted.sort_by_key(|(output, mode)| {
+        let on = all.iter().any(|p| is_active(p) && output_of(p) == *output);
+        (!on, !mode.is_some_and(|m| m.is_main()))
+    });
+
+    let mut paths: Vec<DISPLAYCONFIG_PATH_INFO> = Vec::new();
+    let mut modes: Vec<DISPLAYCONFIG_MODE_INFO> = Vec::new();
+    let mut sources: Vec<Source> = Vec::new();
+    for (output, mode) in wanted {
+        let place = mode.map(|m| (m.x, m.y));
+        let mut routes = all.iter().filter(|p| output_of(p) == output);
+        let shared = sources
+            .iter()
+            .find(|s| place.is_some() && (s.adapter, s.place) == (output.adapter, place));
+        let (route, mode_index) = match shared {
+            Some(source) => {
+                let route = routes.find(|p| p.sourceInfo.id == source.id);
+                (route, source.mode_index)
+            }
+            None => {
+                let free = |p: &&DISPLAYCONFIG_PATH_INFO| {
+                    let used = |s: &Source| (s.adapter, s.id) == (output.adapter, p.sourceInfo.id);
+                    !sources.iter().any(used)
+                };
+                let route = routes
+                    .filter(free)
+                    .min_by_key(|p| (!is_active(p), p.sourceInfo.id));
+                let index = match (route, &mode) {
+                    (Some(route), Some(mode)) => {
+                        modes.push(source_mode(route, mode));
+                        modes.len() as u32 - 1
+                    }
+                    _ => DISPLAYCONFIG_PATH_MODE_IDX_INVALID,
+                };
+                (route, index)
+            }
+        };
+        let mut path = *route.ok_or(ERROR_INVALID_DATA)?;
+        if shared.is_none() {
+            sources.push(Source {
+                adapter: output.adapter,
+                id: path.sourceInfo.id,
+                place,
+                mode_index,
+            });
+        }
+        let was = raw_path(&path, &now)?.mode;
+        path.flags = DISPLAYCONFIG_PATH_ACTIVE;
+        path.sourceInfo.Anonymous.modeInfoIdx = mode_index;
+        let target = &mut path.targetInfo;
+        // SAFETY: without QDC_VIRTUAL_MODE_AWARE the union holds one plain index.
+        let signal = now.get(unsafe { target.Anonymous.modeInfoIdx } as usize);
+        target.Anonymous.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+        let raw = mode.as_ref().map(raw_mode);
+        if let Some(signal) = signal.filter(|_| was.is_some() && was == raw) {
+            // The exact signal the monitor gets now. Otherwise Windows finds
+            // one for this resolution and refresh rate.
+            target.Anonymous.modeInfoIdx = modes.len() as u32;
+            modes.push(*signal);
+        }
+        let refresh = raw.map_or((0, 0), |m| m.refresh);
+        target.refreshRate = DISPLAYCONFIG_RATIONAL {
+            Numerator: refresh.0,
+            Denominator: refresh.1,
+        };
+        // Windows refuses a refresh rate without an ordering (error 87).
+        // shortcut: progressive only; store the ordering if somebody needs an
+        // interlaced mode.
+        target.scanLineOrdering = match refresh {
+            (0, _) => DISPLAYCONFIG_SCANLINE_ORDERING_UNSPECIFIED,
+            _ => DISPLAYCONFIG_SCANLINE_ORDERING_PROGRESSIVE,
+        };
+        target.rotation = DISPLAYCONFIG_ROTATION(raw.map_or(1, |m| m.rotation));
+        target.scaling = DISPLAYCONFIG_SCALING(raw.map_or(128, |m| m.scaling));
+        paths.push(path);
+    }
+    Ok((paths, modes))
+}
+
+fn is_active(path: &DISPLAYCONFIG_PATH_INFO) -> bool {
+    path.flags & DISPLAYCONFIG_PATH_ACTIVE != 0
+}
+
+fn output_of(path: &DISPLAYCONFIG_PATH_INFO) -> OutputId {
+    let target = &path.targetInfo;
+    OutputId {
+        adapter: (target.adapterId.HighPart, target.adapterId.LowPart),
+        target: target.id,
+    }
+}
+
+fn source_mode(path: &DISPLAYCONFIG_PATH_INFO, mode: &Mode) -> DISPLAYCONFIG_MODE_INFO {
+    let mut info = DISPLAYCONFIG_MODE_INFO {
+        infoType: DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE,
+        id: path.sourceInfo.id,
+        adapterId: path.sourceInfo.adapterId,
+        ..Default::default()
+    };
+    info.Anonymous.sourceMode = DISPLAYCONFIG_SOURCE_MODE {
+        width: mode.width,
+        height: mode.height,
+        pixelFormat: DISPLAYCONFIG_PIXELFORMAT_32BPP,
+        position: POINTL {
+            x: mode.x,
+            y: mode.y,
+        },
+    };
+    info
+}
+
+/// The opposite of what `core::display` does with these numbers.
+fn raw_mode(mode: &Mode) -> RawMode {
+    RawMode {
+        width: mode.width,
+        height: mode.height,
+        x: mode.x,
+        y: mode.y,
+        refresh: mode.refresh,
+        rotation: match mode.rotation {
+            90 => 2,
+            180 => 3,
+            270 => 4,
+            _ => 1,
+        },
+        scaling: match mode.scaling {
+            Scaling::Identity => 1,
+            Scaling::Centered => 2,
+            Scaling::Stretched => 3,
+            Scaling::AspectRatio => 4,
+            Scaling::Custom => 5,
+            Scaling::Preferred => 128,
+        },
+    }
 }
 
 type Config = (Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>);
@@ -109,11 +354,11 @@ fn raw_path(
             y: source.position.y,
             refresh: (target.refreshRate.Numerator, target.refreshRate.Denominator),
             rotation: target.rotation.0,
+            scaling: target.scaling.0,
         })
     };
     Ok(RawPath {
-        adapter: (target.adapterId.HighPart, target.adapterId.LowPart),
-        target: target.id,
+        output: output_of(path),
         available: target.targetAvailable.as_bool(),
         technology: target.outputTechnology.0,
         mode,
@@ -128,10 +373,10 @@ fn describe(path: &RawPath) -> RawMonitor {
             r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
             size: size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
             adapterId: LUID {
-                HighPart: path.adapter.0,
-                LowPart: path.adapter.1,
+                HighPart: path.output.adapter.0,
+                LowPart: path.output.adapter.1,
             },
-            id: path.target,
+            id: path.output.target,
         },
         ..Default::default()
     };
@@ -287,4 +532,33 @@ pub fn ui_language() -> String {
     // A list of NUL-terminated names; the first one is the preferred language.
     let first = buffer.split(|&c| c == 0).next().unwrap_or(&[]);
     String::from_utf16_lossy(first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Asks Windows about layouts for the monitors of this computer. Changes
+    /// nothing: `SDC_VALIDATE` only. Run it by hand: CI has no real monitors.
+    #[test]
+    #[ignore = "needs real monitors, all of them on"]
+    fn windows_accepts_our_layouts() {
+        let monitors = Windows.monitors().unwrap();
+        let layout = display::layout(&monitors);
+        let check = |layout: &Layout| Windows.set(Request::Layout(layout), Action::Validate);
+        assert_eq!(check(&layout), Ok(()), "the current one");
+        for (off, _) in layout.iter().filter(|(_, m)| !m.is_main()) {
+            let rest = layout.iter().filter(|(o, _)| o != off).copied().collect();
+            assert_eq!(check(&rest), Ok(()), "without {off:?}");
+            let all = set_supplied(&rest, true, SDC_VALIDATE);
+            assert_eq!(all, Ok(()), "{off:?} where Windows wants it");
+        }
+        let turned = layout.iter().map(|(o, m)| {
+            let refresh = (60, 1);
+            (*o, Mode { refresh, ..*m })
+        });
+        assert_eq!(check(&turned.collect()), Ok(()), "new signals for all");
+        assert_eq!(Windows.set(Request::All, Action::Validate), Ok(()));
+        assert_eq!(Windows.set(Request::Saved, Action::Validate), Ok(()));
+    }
 }

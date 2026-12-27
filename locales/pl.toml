@@ -8,10 +8,42 @@ name = "Polski"
 "cli.usage" = """
 Screenry {version}
 
-  screenry --displays   pokaż podłączone monitory (niczego nie zmienia)
-  screenry --version    pokaż wersję"""
+  screenry --save <nazwa>   zapisz obecny układ jako profil
+  screenry --profiles       pokaż profile
+  screenry --apply <nazwa>  przełącz na profil
+  screenry --restore-all    włącz wszystkie podłączone monitory
+  screenry --displays       pokaż podłączone monitory (niczego nie zmienia)
+  screenry --version        pokaż wersję"""
 
 "number.decimal" = ","
+
+"error.busy" = "Inne przełączanie jeszcze trwa."
+"error.missing" = "Nie przełączono: monitor {monitor} z tego profilu nie jest podłączony."
+"error.ambiguous" = "Nie przełączono: jest więcej niż jeden {monitor} i Screenry nie wie, który jest który. Podłącz je do tych samych gniazd co wcześniej albo zapisz układ od nowa."
+"error.no_screen" = "Nie przełączono: ten układ wyłączyłby wszystkie ekrany."
+"error.rejected" = "Nie przełączono: według Windows ten układ nie zadziała (błąd {code}). Nic się nie zmieniło."
+"error.failed" = "Przełączenie się nie udało (błąd Windows {code}). Wrócił poprzedni układ."
+"error.different" = "Windows ustawił inny układ niż ten z profilu. Wrócił poprzedni układ."
+"error.not_all" = "Nie wszystkie ekrany się włączyły. Sprawdź kable i zasilanie."
+"error.not_restored" = "Poprzedni układ nie wrócił. Screenry włączył, co się dało, i spróbuje ponownie przy następnym uruchomieniu."
+"error.file" = "Nie udało się odczytać lub zapisać pliku Screenry: {detail}"
+"error.no_profile" = "Nie ma profilu o nazwie {name}."
+
+"profile.name_invalid" = "Nazwa musi mieć od 1 do {max} znaków."
+"profile.name_taken" = "Profil o nazwie {name} już istnieje."
+"profile.duplicated" = "Nie zapisano: dwa ekrany pokazują ten sam obraz. Ta wersja Screenry nie umie zapisywać powielonych ekranów. Najpierw wybierz w Windows opcję „Rozszerz”."
+"profile.unusable" = "Nie zapisano: Windows podaje układ, którego Screenry nie umie użyć."
+"profile.saved" = "Zapisano profil {name}."
+"profile.none" = "Nie ma jeszcze żadnych profili."
+"profile.active" = "{name} (teraz włączony)"
+"profile.broken" = "Nie udało się odczytać: {file}"
+
+"switch.done" = "Przełączono na {name}."
+"switch.unchanged" = "Ten układ jest już włączony."
+"switch.all_on" = "Wszystkie podłączone ekrany są włączone."
+"switch.back" = "Wrócił poprzedni układ."
+"switch.recovered" = "Ostatnie przełączanie zostało przerwane. Screenry przywrócił układ sprzed niego."
+"switch.console_question" = "Czy obraz jest w porządku? Wpisz T i naciśnij Enter, aby go zostawić. Za {seconds} s wróci poprzedni układ."
 
 "displays.title" = "Podłączone monitory: {count}"
 "displays.name" = "{number}. {name}"

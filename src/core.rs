@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Pure logic: no system calls, builds and is tested on every system.
+//! The engine: no system calls except plain files, builds and is tested on
+//! every system.
 
 pub mod display;
+#[cfg(any(test, debug_assertions))]
+pub mod fake;
+pub mod matching;
+pub mod profile;
+pub mod switch;

@@ -11,3 +11,7 @@ All notable changes to Screenry are documented here. The format follows
 ### Added
 
 - `screenry --displays` lists the connected monitors, also the ones turned off in Windows. It changes nothing.
+- Profiles: `screenry --save <name>` keeps the current monitor layout, `--profiles` lists the profiles.
+- `screenry --apply <name>` switches to a profile. A new profile has to be confirmed within 15 seconds, or the previous
+  layout returns. A switch interrupted by a crash is undone at the next start.
+- `screenry --restore-all` turns on every connected monitor.

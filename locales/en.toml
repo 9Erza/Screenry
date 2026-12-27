@@ -9,10 +9,42 @@ name = "English"
 "cli.usage" = """
 Screenry {version}
 
-  screenry --displays   list the connected monitors (changes nothing)
-  screenry --version    show the version"""
+  screenry --save <name>    save the current layout as a profile
+  screenry --profiles       list the profiles
+  screenry --apply <name>   switch to a profile
+  screenry --restore-all    turn on every connected monitor
+  screenry --displays       list the connected monitors (changes nothing)
+  screenry --version        show the version"""
 
 "number.decimal" = "."
+
+"error.busy" = "Another switch is still in progress."
+"error.missing" = "Not switched: the monitor {monitor} from this profile is not connected."
+"error.ambiguous" = "Not switched: there is more than one {monitor}, and Screenry cannot tell which is which. Connect them to the same ports as before, or save the layout again."
+"error.no_screen" = "Not switched: this layout would leave every screen off."
+"error.rejected" = "Not switched: Windows says this layout would not work (error {code}). Nothing was changed."
+"error.failed" = "The switch failed (Windows error {code}). The previous layout is back."
+"error.different" = "Windows set another layout than the one in the profile. The previous layout is back."
+"error.not_all" = "Some screens did not turn on. Check their cables and power."
+"error.not_restored" = "The previous layout did not come back. Screenry turned on what it could and will try again at its next start."
+"error.file" = "A file of Screenry could not be read or written: {detail}"
+"error.no_profile" = "There is no profile named {name}."
+
+"profile.name_invalid" = "The name needs 1 to {max} characters."
+"profile.name_taken" = "There already is a profile named {name}."
+"profile.duplicated" = "Not saved: two screens show the same picture. This version of Screenry cannot save duplicated screens. Choose \"Extend\" in Windows first."
+"profile.unusable" = "Not saved: Windows reports a layout that Screenry cannot use."
+"profile.saved" = "Saved the profile {name}."
+"profile.none" = "There are no profiles yet."
+"profile.active" = "{name} (on now)"
+"profile.broken" = "Could not be read: {file}"
+
+"switch.done" = "Switched to {name}."
+"switch.unchanged" = "This layout is already on."
+"switch.all_on" = "Every connected screen is on."
+"switch.back" = "The previous layout is back."
+"switch.recovered" = "The last switch was interrupted. Screenry brought back the layout from before it."
+"switch.console_question" = "Is the picture right? Type Y and press Enter to keep it. The previous layout returns in {seconds} seconds."
 
 "displays.title" = "Connected monitors: {count}"
 "displays.name" = "{number}. {name}"
